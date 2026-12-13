@@ -300,13 +300,7 @@ M0 produces every input of the projection covariance $`S_i`$ (§6, M2) except th
 
 With board corners $`p_k`$, detected pixels $`u`$ and Huber loss $`\psi`$ (intrinsics fixed; only the three pitch-joint offsets in $`\Delta q`$ are optional, kept if they cut held-out error by ≥ 10 %):
 
-```math
-\begin{aligned}
-\min_{X,\,Y,\,{}^{B}T_{\mathrm{brd}},\,{}^{E}T_{\mathrm{flag}},\,\Delta q}\;
-& \sum_{i,k} \psi\Big( \big\lVert u^{W}_{ik} - \pi_W\big( X^{-1}\,{}^{B}T_{E}(q_i+\Delta q)^{-1}\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_W^{-1}} \Big) \\
-+ & \sum_{j,k} \psi\Big( \big\lVert u^{G}_{jk} - \pi_G\big( Y\,{}^{B}T_{E}(q_j+\Delta q)\,{}^{E}T_{\mathrm{flag}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) + \sum_{k} \psi\Big( \big\lVert u^{G,0}_{k} - \pi_G\big( Y\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big)
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} \min_{X,\,Y,\,{}^{B}T_{\mathrm{brd}},\,{}^{E}T_{\mathrm{flag}},\,\Delta q}\; & \sum_{i,k} \psi\Big( \big\lVert u^{W}_{ik} - \pi_W\big( X^{-1}\,{}^{B}T_{E}(q_i+\Delta q)^{-1}\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_W^{-1}} \Big) \\ + & \sum_{j,k} \psi\Big( \big\lVert u^{G}_{jk} - \pi_G\big( Y\,{}^{B}T_{E}(q_j+\Delta q)\,{}^{E}T_{\mathrm{flag}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) + \sum_{k} \psi\Big( \big\lVert u^{G,0}_{k} - \pi_G\big( Y\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) \end{aligned}`$
 
 Acceptance (provisional): intrinsics held-out reprojection RMS ≤ 0.5 px (D405, D435i, Gemini) or ≤ 0.7 px (UVC); FK-free loop through the G anchor board ≤ 0.5 px; held-out / training RMS ≤ 1.2; Tsai, Park, Daniilidis, Shah, Li and BA agree within 0.5 deg and 3 mm; bootstrap 95 % half-width $`X`$ ≤ 2 mm and 0.3 deg, $`Y`$ ≤ 3 mm and 0.2 deg; chain prediction of held-out anchor corners in W reported (median, P95; FK error dominates it). Per session: 10 W poses on the anchor board (median chain residual shift > 2σ re-runs M0.3), a G anchor pose shift > 1 mm or 0.1 deg updates $`Y`$, witness marks, and a motion-correlation run at start and end (drift > 2 ms flagged).
 
@@ -399,14 +393,7 @@ Refinements of this charter form (ADR-063): $`X`$ and $`Y`$ come from one joint 
 
 $`R_{WG}`$, $`R_{WE}`$, $`R_{WB}`$ are the rotation parts of $`{}^{W}T_{G}`$, $`X^{-1}`$ and $`X^{-1}\,{}^{E}T_{B}`$; $`[\mathbf a]_\times`$ is the skew matrix; $`J_\pi = \partial\pi_W/\partial\mathbf p_W = \begin{bmatrix} f_x/z & 0 & -f_x x/z^2\\ 0 & f_y/z & -f_y y/z^2\end{bmatrix}`$.
 
-```math
-J_\mu = J_\pi R_{WG},\quad
-J_X = J_\pi\begin{bmatrix}-I_3 & [\mathbf p_W]_\times\end{bmatrix},\quad
-J_E = J_\pi R_{WE}\begin{bmatrix}-I_3 & [\mathbf p_E]_\times\end{bmatrix},\quad
-J_q = J_E J_b(q),\quad
-J_Y = J_\pi R_{WB}\begin{bmatrix}-I_3 & [\mathbf p_B]_\times\end{bmatrix},\quad
-J_t v = -J_E J_b(q)\,\dot q
-```
+$`\displaystyle J_\mu = J_\pi R_{WG},\quad J_X = J_\pi\begin{bmatrix}-I_3 & [\mathbf p_W]_\times\end{bmatrix},\quad J_E = J_\pi R_{WE}\begin{bmatrix}-I_3 & [\mathbf p_E]_\times\end{bmatrix},\quad J_q = J_E J_b(q),\quad J_Y = J_\pi R_{WB}\begin{bmatrix}-I_3 & [\mathbf p_B]_\times\end{bmatrix},\quad J_t v = -J_E J_b(q)\,\dot q`$
 
 With $`\mathrm{Exp}(-\boldsymbol\xi)\,\mathbf p \approx \mathbf p - \boldsymbol\rho + [\mathbf p]_\times\boldsymbol\theta`$, a right perturbation of $`X`$, $`{}^{B}T_{E}`$ or $`Y`$ moves $`\mathbf p_W`$, $`\mathbf p_E`$ or $`\mathbf p_B`$ by $`-\boldsymbol\rho + [\mathbf p]_\times\boldsymbol\theta`$, which reaches W through the rotations above. A latency error $`\mathrm d\delta`$ gives $`{}^{B}T_{E}(q(t-\delta_W-\mathrm d\delta)) \approx {}^{B}T_{E}(q(t-\delta_W))\,\mathrm{Exp}(-J_b\dot q\,\mathrm d\delta)`$. With wrist depth, $`J_\pi`$ is replaced by $`H = [J_\pi;\ \mathbf e_3^{\top}]`$ and the depth entry adds $`\kappa_W^2\sigma_{r,i}^2 + \sigma_{z,W}^2(\hat z)`$. These expressions were checked against central finite differences during design; the same check is test M2-A1.
 
@@ -486,21 +473,9 @@ Across frames, $`\hat{\mathbf c}`$ is carried as a slowly varying state whose pr
 
 Variables: $`u_{\varphi\ell} \in \{0,1\}`$ (label), $`x_h \in \{0,1\}`$ (event and link hypotheses), $`x^{\mathrm{ret}}_\ell \in \{0,1\}`$ (ledger ID retracted), $`x^{\mathrm{reopen}}_\ell \in \{0,1\}`$ (a committed death of $`\ell`$ reopened, cost $`c_{\mathrm{reopen}}`$ tuned on val with planted wrong-commit sequences), $`\zeta^{\pm}_p \ge 0`$ (portal slack, penalized by a large $`c_{\mathrm{slack}}`$ and raised as a flag). Labels $`\ell \in \mathcal L(\varphi)`$: gated ledger IDs, newborn placeholders $`\mathrm{new}_1, \dots, \mathrm{new}_{K_{\mathrm{new}}}`$, and fp.
 
-```math
-\min\ \sum_{\varphi}\sum_{\ell\in\mathcal L(\varphi)} c_{\varphi\ell}\,u_{\varphi\ell} + \sum_{h} c_h\,x_h + \sum_{\ell} c^{\mathrm{ret}}_{\ell}\,x^{\mathrm{ret}}_\ell + c_{\mathrm{reopen}}\sum_{\ell} x^{\mathrm{reopen}}_\ell + c_{\mathrm{slack}}\sum_{p}\left(\zeta_p^{+}+\zeta_p^{-}\right)
-```
+$`\displaystyle \min\ \sum_{\varphi}\sum_{\ell\in\mathcal L(\varphi)} c_{\varphi\ell}\,u_{\varphi\ell} + \sum_{h} c_h\,x_h + \sum_{\ell} c^{\mathrm{ret}}_{\ell}\,x^{\mathrm{ret}}_\ell + c_{\mathrm{reopen}}\sum_{\ell} x^{\mathrm{reopen}}_\ell + c_{\mathrm{slack}}\sum_{p}\left(\zeta_p^{+}+\zeta_p^{-}\right)`$
 
-```math
-\begin{aligned}
-&\textstyle\sum_{\ell} u_{\varphi\ell} = 1 && \text{AC1 one label per tracklet}\\
-&\textstyle\sum_{h\in\mathcal H^{\mathrm{start}}(\varphi,\ell)} x_h = u_{\varphi\ell} = \sum_{h\in\mathcal H^{\mathrm{end}}(\varphi,\ell)} x_h \quad (\ell\neq\mathrm{fp}) && \text{AC2 start and end explained once}\\
-&\textstyle\sum_{\varphi\in\mathcal T_c(t)} u_{\varphi\ell} \le 1 \quad \forall\,c\in\{G,W\},\ t,\ \ell\neq\mathrm{fp} && \text{AC3 once per camera per time}\\
-&\textstyle\sum_{(\varphi,\ell)\in p} x_{\mathrm{pick}(\varphi,\ell)} - n^{\mathrm{grip}}_p = \zeta_p^{+} - \zeta_p^{-} && \text{AC4 gripper portal}\\
-&\textstyle x^{\mathrm{ret}}_\ell + \sum_{\varphi}\left(x_{\mathrm{pick}(\varphi,\ell)} + x_{\mathrm{drop}(\varphi,\ell)}\right) \le 1,\quad x^{\mathrm{ret}}_\ell + u_{\varphi\ell} \le 1\ \ \forall\,\varphi && \text{AC5 one death}\\
-&x_h + u_{\varphi'\ell} \le 1 \quad \forall\,h\in\mathcal D(\ell),\ \varphi' : t^{\mathrm{start}}_{\varphi'} > t_h + \epsilon_p && \text{AC5 nothing after death}\\
-&u_{\varphi\ell} = \bar u_{\varphi\ell},\ x_h = \bar x_h,\ x^{\mathrm{ret}}_\ell = \bar x^{\mathrm{ret}}_\ell \quad \text{for committed decisions, except those released below} && \text{AC6 commitments}
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} &\textstyle\sum_{\ell} u_{\varphi\ell} = 1 && \text{AC1 one label per tracklet}\\ &\textstyle\sum_{h\in\mathcal H^{\mathrm{start}}(\varphi,\ell)} x_h = u_{\varphi\ell} = \sum_{h\in\mathcal H^{\mathrm{end}}(\varphi,\ell)} x_h \quad (\ell\neq\mathrm{fp}) && \text{AC2 start and end explained once}\\ &\textstyle\sum_{\varphi\in\mathcal T_c(t)} u_{\varphi\ell} \le 1 \quad \forall\,c\in\{G,W\},\ t,\ \ell\neq\mathrm{fp} && \text{AC3 once per camera per time}\\ &\textstyle\sum_{(\varphi,\ell)\in p} x_{\mathrm{pick}(\varphi,\ell)} - n^{\mathrm{grip}}_p = \zeta_p^{+} - \zeta_p^{-} && \text{AC4 gripper portal}\\ &\textstyle x^{\mathrm{ret}}_\ell + \sum_{\varphi}\left(x_{\mathrm{pick}(\varphi,\ell)} + x_{\mathrm{drop}(\varphi,\ell)}\right) \le 1,\quad x^{\mathrm{ret}}_\ell + u_{\varphi\ell} \le 1\ \ \forall\,\varphi && \text{AC5 one death}\\ &x_h + u_{\varphi'\ell} \le 1 \quad \forall\,h\in\mathcal D(\ell),\ \varphi' : t^{\mathrm{start}}_{\varphi'} > t_h + \epsilon_p && \text{AC5 nothing after death}\\ &u_{\varphi\ell} = \bar u_{\varphi\ell},\ x_h = \bar x_h,\ x^{\mathrm{ret}}_\ell = \bar x^{\mathrm{ret}}_\ell \quad \text{for committed decisions, except those released below} && \text{AC6 commitments} \end{aligned}`$
 
 AC3 lets one G and one W tracklet share a label at the same time (same fruit, two cameras) but forbids two tracklets of one camera on one fruit. Births use placeholder IDs $`\mathrm{new}_1, \dots, \mathrm{new}_{K_{\mathrm{new}}}`$ ($`K_{\mathrm{new}}`$ = number of unexplained tracklet starts in the window; ordering constraints break symmetry), so AC3 applies to each newborn identity; fp is the only class exempt from AC3, and the same placeholders appear in $`\mathcal L(\varphi^{\star})`$ for $`p_{\mathrm{wrong}}`$. $`\mathcal D(\ell)`$ holds the death hypotheses of $`\ell`$ (pick, drop) at times $`t_h`$. $`x^{\mathrm{reopen}}_\ell = 1`$ releases $`\ell`$'s committed death and the committed label of its picked tracklet from AC6 (for those, the equalities become $`x_h \ge \bar x_h - x^{\mathrm{reopen}}_\ell`$ and $`u_{\varphi\ell} \ge \bar u_{\varphi\ell} - x^{\mathrm{reopen}}_\ell`$). With the reopen variable, AC5 turns a wrong commit into a visible relabel: if the "picked" fruit is still seen on the plant, the solver either reopens $`\ell`$ and relabels the picked tracklet (logged as an FM5 event with provenance) or explains the sighting as a birth, whichever is cheaper. Labels in the target's twin cluster are not committed before the verify gate (commit policy below).
 
@@ -691,37 +666,23 @@ Everything here is planned; success criteria are pre-registered targets, not res
 
 **Handoff and re-acquisition.** $`t_{1,e}`$ is the first frame at or after $`t_{0,e}`$ where the committed ID $`\ell^{\star}_e`$ is attached to a W detection, $`m_e(t)`$ is the GT fruit matched to that detection ($`\varnothing`$ if none), and $`N_{\mathrm h}`$ counts every event with a GT handoff, including never-detected targets. An occlusion episode $`j`$ is a stretch with $`\nu_W(f^{\star}, t) < 0.25`$ for ≥ 0.2 s, ending at $`t^{\mathrm{end}}_j`$; RAL uses the committed-target stream and is right-censored at the act time, the end of the approach or a new occlusion.
 
-```math
-\begin{aligned}
-t_{0,e} &= \min\{\, t > t_{\mathrm{sel},e} : \nu_W(f^{\star}_e, t) \ge 0.25,\ A_W(f^{\star}_e, t) \ge 1024\ \mathrm{px} \,\}, \qquad \mathrm{RAL}_j = \min\{\, t \ge t^{\mathrm{end}}_j : m(t') = f^{\star}\ \forall t' \in \{t, t+1, t+2\} \,\} - t^{\mathrm{end}}_j \\
-\mathrm{HS@}k &= \frac{1}{N_{\mathrm h}} \sum_e \mathbb 1\Big[ t_{1,e} \le t_{0,e} + k - 1,\ m_e(t_{1,e}) = f^{\star}_e,\ m_e(t) \in \{f^{\star}_e, \varnothing\}\ \forall t \in [t_{1,e},\, t_{0,e} + k - 1] \Big]
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} t_{0,e} &= \min\{\, t > t_{\mathrm{sel},e} : \nu_W(f^{\star}_e, t) \ge 0.25,\ A_W(f^{\star}_e, t) \ge 1024\ \mathrm{px} \,\}, \qquad \mathrm{RAL}_j = \min\{\, t \ge t^{\mathrm{end}}_j : m(t') = f^{\star}\ \forall t' \in \{t, t+1, t+2\} \,\} - t^{\mathrm{end}}_j \\ \mathrm{HS@}k &= \frac{1}{N_{\mathrm h}} \sum_e \mathbb 1\Big[ t_{1,e} \le t_{0,e} + k - 1,\ m_e(t_{1,e}) = f^{\star}_e,\ m_e(t) \in \{f^{\star}_e, \varnothing\}\ \forall t \in [t_{1,e},\, t_{0,e} + k - 1] \Big] \end{aligned}`$
 
 $`\mathrm{RAL}_j = \infty`$ if the committed ID is attached to another fruit first ($`m(t'') \notin \{f^{\star}, \varnothing\}`$ for some $`t''`$ between $`t^{\mathrm{end}}_j`$ and the minimising $`t`$); such an episode stays in the risk set until it is censored and never counts as an event.
 
 **Wrong twin and ledger.** $`a_e = 1`$ if the method acted, $`g_e`$ is the acted-on fruit, $`h_e = 1`$ if another fruit dropped or moved > 10 mm (closed loop, from the post-pick survey). $`g_e`$ is identity-based. In closed loop it is the fruit physically detached, or held by the closed gripper, as identified by V1 or V2; otherwise the GT fruit nearest the tool-centre point at gripper closure, with the tool-centre point calibrated to plate P by a pivot or touch procedure seen by V2, not through $`X`$. In approach-only mode and offline replay, $`g_e = m_e(t_{\mathrm{act}})`$: the GT fruit whose FK-free GT mask matches (IoU ≥ 0.5) the W detection carrying the committed ID at the act frame (the terminal frame in approach-only mode), or at its last attached frame if that is within 0.5 s; otherwise the act is a miss, $`g_e = \varnothing`$. The GT fruit nearest the committed $`\hat{\mathbf x}_e`$ feeds only a secondary localisation metric. The G0 simulator and `v0_pilot` score the same way. A benign swap still corrupts the ledger, which LS, LS_post, CE and FM5 score. For LS, $`\mathcal T`$ is the set of 1 Hz samples and each entry maps to the GT fruit it was born on, never re-matched; an entry is wrong if its coarse state differs from GT (ON_PLANT = ACTIVE or TARGETED, §4), $`(\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top}(\Sigma_i + \Sigma^{\mathrm{gt}})^{-1}(\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) > \chi^2_3(0.997)`$ or another GT fruit is nearer in that metric, it duplicates a live entry on the same fruit (the later one counts) or it is spurious (the share with $`\lVert\boldsymbol\mu_i - \mathbf x^{\mathrm{gt}}\rVert > 0.5\,\bar d`$ is reported separately); $`n^{\mathrm{miss}}_t`$ counts GT fruit on the plant with no live entry.
 
-```math
-\begin{aligned}
-\mathrm{WTR} &= \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]}{\sum_e a_e}, \qquad \mathrm{WTR}_{\mathrm{harm}} = \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]\,\mathbb 1[C_{g_e} > 0 \lor h_e = 1]}{\sum_e a_e}, \qquad \mathrm{MR} = \frac{\sum_e a_e\,\mathbb 1[g_e = \varnothing]}{\sum_e a_e} \\
-\mathrm{LS} &= \frac{1}{\lvert\mathcal T\rvert} \sum_{t \in \mathcal T} \frac{n^{\mathrm{wrong}}_t + n^{\mathrm{miss}}_t}{n^{\mathrm{live}}_t + n^{\mathrm{miss}}_t}, \qquad \mathrm{CE}_t = n^{\mathrm{ledger}}_{\mathrm{on\,plant}}(t) - n^{\mathrm{gt}}_{\mathrm{on\,plant}}(t), \qquad \mathrm{HC} = \frac{\#\{f : C_f = 0,\ \text{picked}\}}{\#\{f : C_f = 0,\ \text{in the workspace box at start}\}}
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} \mathrm{WTR} &= \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]}{\sum_e a_e}, \qquad \mathrm{WTR}_{\mathrm{harm}} = \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]\,\mathbb 1[C_{g_e} > 0 \lor h_e = 1]}{\sum_e a_e}, \qquad \mathrm{MR} = \frac{\sum_e a_e\,\mathbb 1[g_e = \varnothing]}{\sum_e a_e} \\ \mathrm{LS} &= \frac{1}{\lvert\mathcal T\rvert} \sum_{t \in \mathcal T} \frac{n^{\mathrm{wrong}}_t + n^{\mathrm{miss}}_t}{n^{\mathrm{live}}_t + n^{\mathrm{miss}}_t}, \qquad \mathrm{CE}_t = n^{\mathrm{ledger}}_{\mathrm{on\,plant}}(t) - n^{\mathrm{gt}}_{\mathrm{on\,plant}}(t), \qquad \mathrm{HC} = \frac{\#\{f : C_f = 0,\ \text{picked}\}}{\#\{f : C_f = 0,\ \text{in the workspace box at start}\}} \end{aligned}`$
 
 Over executed picks, WTR + MR + correct-act rate = 1; MR is reported next to WTR (also in the G0 memo), and $`W^{*}`$ uses WTR only.
 
 **Risk and calibration.** With $`\lambda = c_{\mathrm{look}} / C_{\mathrm{harm}}`$ the charter form of the M6 rule reads "act iff $`p_{\mathrm{wrong}} \le \lambda`$", else look again (at most $`K_{\mathrm{look}}`$), then abstain; the deployed form adds $`C_{\mathrm{abs}}`$ (§6, M6). The sweep multiplies $`c_{\mathrm{look}}`$ by a look-cost scale $`s`$ on a log grid over $`[10^{-2}, 10^{2}]`$ with $`K_{\mathrm{look}} \in \{0, 1, 2\}`$, offline on the scripted look-again segments recorded after each `lab_v1` approach; each comparator sweeps its own threshold over the same number of operating points. The P6 operating point is the one with the lowest WTR_harm on val among points with $`\bar T \le \bar T_0 + 1\,\mathrm s`$, fixed before test scoring; the envelope and AURC_T over the test sweep are descriptive. $`T_e`$ includes look time and time spent on abstained events, $`\bar T_0`$ is the always-act time per pick, $`r_{\mathrm{harm}}(T)`$ is the lowest WTR_harm among operating points with $`\bar T \le T`$, and $`y_e = \mathbb 1[m_e(t_{\mathrm{act}}) \ne f^{\star}_e]`$, the identity error of the committed ID at act time that $`p_{\mathrm{wrong}}`$ predicts. The classic risk-coverage curve and its AURC ([Geifman et al.](https://arxiv.org/abs/1805.08206), after [selective classification](https://arxiv.org/abs/1705.08500)) are also reported. ECE uses $`B`$ adaptive (equal-mass) bins with at least 10 positives each.
 
-```math
-\bar T(s, K_{\mathrm{look}}) = \frac{\sum_e T_e(s, K_{\mathrm{look}})}{\sum_e a_e(s, K_{\mathrm{look}})}, \quad \mathrm{AURC}_T = \frac{1}{3\,\mathrm s} \int_{\bar T_0}^{\bar T_0 + 3\,\mathrm s} r_{\mathrm{harm}}(T)\,\mathrm dT, \quad \mathrm{ECE} = \sum_{b=1}^{B} \frac{n_b}{N} \bigl\lvert \bar y_b - \bar p_b \bigr\rvert, \quad \mathrm{Brier} = \frac{1}{N} \sum_e (p_{\mathrm{wrong},e} - y_e)^2
-```
+$`\displaystyle \bar T(s, K_{\mathrm{look}}) = \frac{\sum_e T_e(s, K_{\mathrm{look}})}{\sum_e a_e(s, K_{\mathrm{look}})}, \quad \mathrm{AURC}_T = \frac{1}{3\,\mathrm s} \int_{\bar T_0}^{\bar T_0 + 3\,\mathrm s} r_{\mathrm{harm}}(T)\,\mathrm dT, \quad \mathrm{ECE} = \sum_{b=1}^{B} \frac{n_b}{N} \bigl\lvert \bar y_b - \bar p_b \bigr\rvert, \quad \mathrm{Brier} = \frac{1}{N} \sum_e (p_{\mathrm{wrong},e} - y_e)^2`$
 
 **Tracking and consistency.** [TrackEval](https://github.com/JonathonLuiten/TrackEval) computes HOTA, AssA, DetA and IDF1 per camera (MOTChallenge format, `--DO_PREPROC False`); joint HOTA, AssA and CVIDF1 on a virtual interleaved G-then-W sequence so one GT-to-ID mapping spans both cameras (checked on hand-computed toy cases); CVMA as a new `_BaseMetric` subclass; 3D HOTA on ledger tracks through a `_BaseDataset` subclass with Euclidean similarity and `zero_distance` = $`\bar d`$. CVIDF1 (the harmonic mean of cross-view ID precision and recall) and CVMA follow [DIVOTrack](https://arxiv.org/abs/2302.07676) ($`m_t`$, $`fp_t`$, $`mme_t`$, $`gt_t`$ are misses, false positives, mismatched pairs and GT objects summed over views). NEES and NIS use one sample per event and phase (at $`t_{0,e}`$ and at act time); NEES uses $`\Sigma_i + \Sigma^{\mathrm{gt}}`$, and $`\mathbf u`$ in NIS includes depth with RGB-D ($`m`$ = 3). A bin (by $`D`$, speed, occlusion) passes under the cluster-robust rule of M2 (95 % cluster-bootstrap CI of the mean contains $`m`$, half-width ≤ $`0.25\,m`$); the χ² band and the share inside the 95 % ellipse (binomial 95 % interval around 0.95) are used only for synthetic data with independent draws. Task metrics: 3D error at contact on correct-target events; correct-pick rate over all events, abstentions not correct (artificial fruit: the target detached into the bin with $`h_e = 0`$; potted strawberries: a verified grasp of the target, confirmed by V1, with $`h_e = 0`$); cycle time from $`t_{\mathrm{sel}}`$ to release or abstention; latency from W capture to publication of the target output.
 
-```math
-\mathrm{CVMA} = 1 - \frac{\sum_t (m_t + fp_t + 2\,mme_t)}{\sum_t gt_t}, \qquad \mathrm{NEES} = (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top} (\Sigma_i + \Sigma^{\mathrm{gt}})^{-1} (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) \sim \chi^2_3, \qquad \mathrm{NIS} = (\mathbf u - \hat{\mathbf u}_i)^{\top} S_i^{-1} (\mathbf u - \hat{\mathbf u}_i) \sim \chi^2_m
-```
+$`\displaystyle \mathrm{CVMA} = 1 - \frac{\sum_t (m_t + fp_t + 2\,mme_t)}{\sum_t gt_t}, \qquad \mathrm{NEES} = (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top} (\Sigma_i + \Sigma^{\mathrm{gt}})^{-1} (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) \sim \chi^2_3, \qquad \mathrm{NIS} = (\mathbf u - \hat{\mathbf u}_i)^{\top} S_i^{-1} (\mathbf u - \hat{\mathbf u}_i) \sim \chi^2_m`$
 
 </details>
 

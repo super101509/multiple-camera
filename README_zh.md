@@ -302,13 +302,7 @@ $`N^{\mathrm{det}}_{p}`$ 统计在植株 $`p`$ 上出生过的已确认 ID（G �
 
 记标定板角点为 $`p_k`$、检测到的像素为 $`u`$、Huber 损失为 $`\psi`$（内参固定；$`\Delta q`$ 中只有三个俯仰关节偏置是可选的，若能将留出误差降低 ≥ 10 % 则保留）：
 
-```math
-\begin{aligned}
-\min_{X,\,Y,\,{}^{B}T_{\mathrm{brd}},\,{}^{E}T_{\mathrm{flag}},\,\Delta q}\;
-& \sum_{i,k} \psi\Big( \big\lVert u^{W}_{ik} - \pi_W\big( X^{-1}\,{}^{B}T_{E}(q_i+\Delta q)^{-1}\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_W^{-1}} \Big) \\
-+ & \sum_{j,k} \psi\Big( \big\lVert u^{G}_{jk} - \pi_G\big( Y\,{}^{B}T_{E}(q_j+\Delta q)\,{}^{E}T_{\mathrm{flag}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) + \sum_{k} \psi\Big( \big\lVert u^{G,0}_{k} - \pi_G\big( Y\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big)
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} \min_{X,\,Y,\,{}^{B}T_{\mathrm{brd}},\,{}^{E}T_{\mathrm{flag}},\,\Delta q}\; & \sum_{i,k} \psi\Big( \big\lVert u^{W}_{ik} - \pi_W\big( X^{-1}\,{}^{B}T_{E}(q_i+\Delta q)^{-1}\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_W^{-1}} \Big) \\ + & \sum_{j,k} \psi\Big( \big\lVert u^{G}_{jk} - \pi_G\big( Y\,{}^{B}T_{E}(q_j+\Delta q)\,{}^{E}T_{\mathrm{flag}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) + \sum_{k} \psi\Big( \big\lVert u^{G,0}_{k} - \pi_G\big( Y\,{}^{B}T_{\mathrm{brd}}\,p_k \big) \big\rVert^2_{R_G^{-1}} \Big) \end{aligned}`$
 
 验收标准（暂定）：内参的留出重投影 RMS ≤ 0.5 px（D405、D435i、Gemini）或 ≤ 0.7 px（UVC）；经 G 锚定板、不经 FK 的闭环 ≤ 0.5 px；留出 / 训练 RMS 比 ≤ 1.2；Tsai、Park、Daniilidis、Shah、Li 方法与 BA 的结果相差在 0.5 deg 和 3 mm 以内；自助法 95 % 半宽：$`X`$ ≤ 2 mm 和 0.3 deg，$`Y`$ ≤ 3 mm 和 0.2 deg；报告经变换链对 W 中留出锚定板角点的预测（中位数、P95；以 FK 误差为主）。每次会话：在锚定板上采集 10 个 W 位姿（变换链残差中位数偏移 > 2σ 时重新运行 M0.3），G 锚定位姿偏移 > 1 mm 或 0.1 deg 时更新 $`Y`$，检查见证标记，并在开始和结束时各做一次运动相关测量（漂移 > 2 ms 时标记）。
 
@@ -401,14 +395,7 @@ S_i(t) = J_\mu\Sigma_i(t)J_\mu^{\top} + J_q\Sigma_qJ_q^{\top} + J_X\Sigma_XJ_X^{
 
 $`R_{WG}`$、$`R_{WE}`$、$`R_{WB}`$ 分别是 $`{}^{W}T_{G}`$、$`X^{-1}`$ 和 $`X^{-1}\,{}^{E}T_{B}`$ 的旋转部分；$`[\mathbf a]_\times`$ 是反对称矩阵；$`J_\pi = \partial\pi_W/\partial\mathbf p_W = \begin{bmatrix} f_x/z & 0 & -f_x x/z^2\\ 0 & f_y/z & -f_y y/z^2\end{bmatrix}`$。
 
-```math
-J_\mu = J_\pi R_{WG},\quad
-J_X = J_\pi\begin{bmatrix}-I_3 & [\mathbf p_W]_\times\end{bmatrix},\quad
-J_E = J_\pi R_{WE}\begin{bmatrix}-I_3 & [\mathbf p_E]_\times\end{bmatrix},\quad
-J_q = J_E J_b(q),\quad
-J_Y = J_\pi R_{WB}\begin{bmatrix}-I_3 & [\mathbf p_B]_\times\end{bmatrix},\quad
-J_t v = -J_E J_b(q)\,\dot q
-```
+$`\displaystyle J_\mu = J_\pi R_{WG},\quad J_X = J_\pi\begin{bmatrix}-I_3 & [\mathbf p_W]_\times\end{bmatrix},\quad J_E = J_\pi R_{WE}\begin{bmatrix}-I_3 & [\mathbf p_E]_\times\end{bmatrix},\quad J_q = J_E J_b(q),\quad J_Y = J_\pi R_{WB}\begin{bmatrix}-I_3 & [\mathbf p_B]_\times\end{bmatrix},\quad J_t v = -J_E J_b(q)\,\dot q`$
 
 由 $`\mathrm{Exp}(-\boldsymbol\xi)\,\mathbf p \approx \mathbf p - \boldsymbol\rho + [\mathbf p]_\times\boldsymbol\theta`$，对 $`X`$、$`{}^{B}T_{E}`$ 或 $`Y`$ 的右扰动使 $`\mathbf p_W`$、$`\mathbf p_E`$ 或 $`\mathbf p_B`$ 移动 $`-\boldsymbol\rho + [\mathbf p]_\times\boldsymbol\theta`$，再经上述旋转传到 W。延迟误差 $`\mathrm d\delta`$ 给出 $`{}^{B}T_{E}(q(t-\delta_W-\mathrm d\delta)) \approx {}^{B}T_{E}(q(t-\delta_W))\,\mathrm{Exp}(-J_b\dot q\,\mathrm d\delta)`$。有腕部深度时，$`J_\pi`$ 替换为 $`H = [J_\pi;\ \mathbf e_3^{\top}]`$，深度项增加 $`\kappa_W^2\sigma_{r,i}^2 + \sigma_{z,W}^2(\hat z)`$。设计阶段已用中心有限差分核对这些表达式；同样的核对即测试 M2-A1。
 
@@ -488,21 +475,9 @@ $`c_t`$ 定义在二维像素块上：$`d^2_{ij}`$ 和 $`S_{ij}`$（取 $`R = R_
 
 变量：$`u_{\varphi\ell} \in \{0,1\}`$（标签），$`x_h \in \{0,1\}`$（事件与链接假设），$`x^{\mathrm{ret}}_\ell \in \{0,1\}`$（台账 ID 被撤销），$`x^{\mathrm{reopen}}_\ell \in \{0,1\}`$（重新打开 $`\ell`$ 已锁定的消亡，代价 $`c_{\mathrm{reopen}}`$ 在验证集上用人为布置的错误锁定序列调参），$`\zeta^{\pm}_p \ge 0`$（门户松弛量，以较大的 $`c_{\mathrm{slack}}`$ 惩罚，并作为标记上报）。标签 $`\ell \in \mathcal L(\varphi)`$：通过门控的台账 ID、新生占位符 $`\mathrm{new}_1, \dots, \mathrm{new}_{K_{\mathrm{new}}}`$ 以及 fp。
 
-```math
-\min\ \sum_{\varphi}\sum_{\ell\in\mathcal L(\varphi)} c_{\varphi\ell}\,u_{\varphi\ell} + \sum_{h} c_h\,x_h + \sum_{\ell} c^{\mathrm{ret}}_{\ell}\,x^{\mathrm{ret}}_\ell + c_{\mathrm{reopen}}\sum_{\ell} x^{\mathrm{reopen}}_\ell + c_{\mathrm{slack}}\sum_{p}\left(\zeta_p^{+}+\zeta_p^{-}\right)
-```
+$`\displaystyle \min\ \sum_{\varphi}\sum_{\ell\in\mathcal L(\varphi)} c_{\varphi\ell}\,u_{\varphi\ell} + \sum_{h} c_h\,x_h + \sum_{\ell} c^{\mathrm{ret}}_{\ell}\,x^{\mathrm{ret}}_\ell + c_{\mathrm{reopen}}\sum_{\ell} x^{\mathrm{reopen}}_\ell + c_{\mathrm{slack}}\sum_{p}\left(\zeta_p^{+}+\zeta_p^{-}\right)`$
 
-```math
-\begin{aligned}
-&\textstyle\sum_{\ell} u_{\varphi\ell} = 1 && \text{AC1 one label per tracklet}\\
-&\textstyle\sum_{h\in\mathcal H^{\mathrm{start}}(\varphi,\ell)} x_h = u_{\varphi\ell} = \sum_{h\in\mathcal H^{\mathrm{end}}(\varphi,\ell)} x_h \quad (\ell\neq\mathrm{fp}) && \text{AC2 start and end explained once}\\
-&\textstyle\sum_{\varphi\in\mathcal T_c(t)} u_{\varphi\ell} \le 1 \quad \forall\,c\in\{G,W\},\ t,\ \ell\neq\mathrm{fp} && \text{AC3 once per camera per time}\\
-&\textstyle\sum_{(\varphi,\ell)\in p} x_{\mathrm{pick}(\varphi,\ell)} - n^{\mathrm{grip}}_p = \zeta_p^{+} - \zeta_p^{-} && \text{AC4 gripper portal}\\
-&\textstyle x^{\mathrm{ret}}_\ell + \sum_{\varphi}\left(x_{\mathrm{pick}(\varphi,\ell)} + x_{\mathrm{drop}(\varphi,\ell)}\right) \le 1,\quad x^{\mathrm{ret}}_\ell + u_{\varphi\ell} \le 1\ \ \forall\,\varphi && \text{AC5 one death}\\
-&x_h + u_{\varphi'\ell} \le 1 \quad \forall\,h\in\mathcal D(\ell),\ \varphi' : t^{\mathrm{start}}_{\varphi'} > t_h + \epsilon_p && \text{AC5 nothing after death}\\
-&u_{\varphi\ell} = \bar u_{\varphi\ell},\ x_h = \bar x_h,\ x^{\mathrm{ret}}_\ell = \bar x^{\mathrm{ret}}_\ell \quad \text{for committed decisions, except those released below} && \text{AC6 commitments}
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} &\textstyle\sum_{\ell} u_{\varphi\ell} = 1 && \text{AC1 one label per tracklet}\\ &\textstyle\sum_{h\in\mathcal H^{\mathrm{start}}(\varphi,\ell)} x_h = u_{\varphi\ell} = \sum_{h\in\mathcal H^{\mathrm{end}}(\varphi,\ell)} x_h \quad (\ell\neq\mathrm{fp}) && \text{AC2 start and end explained once}\\ &\textstyle\sum_{\varphi\in\mathcal T_c(t)} u_{\varphi\ell} \le 1 \quad \forall\,c\in\{G,W\},\ t,\ \ell\neq\mathrm{fp} && \text{AC3 once per camera per time}\\ &\textstyle\sum_{(\varphi,\ell)\in p} x_{\mathrm{pick}(\varphi,\ell)} - n^{\mathrm{grip}}_p = \zeta_p^{+} - \zeta_p^{-} && \text{AC4 gripper portal}\\ &\textstyle x^{\mathrm{ret}}_\ell + \sum_{\varphi}\left(x_{\mathrm{pick}(\varphi,\ell)} + x_{\mathrm{drop}(\varphi,\ell)}\right) \le 1,\quad x^{\mathrm{ret}}_\ell + u_{\varphi\ell} \le 1\ \ \forall\,\varphi && \text{AC5 one death}\\ &x_h + u_{\varphi'\ell} \le 1 \quad \forall\,h\in\mathcal D(\ell),\ \varphi' : t^{\mathrm{start}}_{\varphi'} > t_h + \epsilon_p && \text{AC5 nothing after death}\\ &u_{\varphi\ell} = \bar u_{\varphi\ell},\ x_h = \bar x_h,\ x^{\mathrm{ret}}_\ell = \bar x^{\mathrm{ret}}_\ell \quad \text{for committed decisions, except those released below} && \text{AC6 commitments} \end{aligned}`$
 
 AC3 允许一个 G 轨迹片段和一个 W 轨迹片段同时共享一个标签（同一颗果实、两台相机），但禁止同一相机的两个轨迹片段对应同一颗果实。出生使用占位 ID $`\mathrm{new}_1, \dots, \mathrm{new}_{K_{\mathrm{new}}}`$（$`K_{\mathrm{new}}`$ = 窗口中无法解释的轨迹片段起点数；用排序约束打破对称性），因此 AC3 适用于每个新生身份；fp 是唯一不受 AC3 约束的类别，同样的占位符也出现在用于 $`p_{\mathrm{wrong}}`$ 的 $`\mathcal L(\varphi^{\star})`$ 中。$`\mathcal D(\ell)`$ 包含 $`\ell`$ 在时刻 $`t_h`$ 的消亡假设（采摘、掉落）。$`x^{\mathrm{reopen}}_\ell = 1`$ 使 $`\ell`$ 已锁定的消亡及其被采摘轨迹片段的已锁定标签脱离 AC6（对这些变量，等式变为 $`x_h \ge \bar x_h - x^{\mathrm{reopen}}_\ell`$ 和 $`u_{\varphi\ell} \ge \bar u_{\varphi\ell} - x^{\mathrm{reopen}}_\ell`$）。有了重新打开变量，AC5 会把错误锁定转化为可见的重新标注：若“已采摘”的果实仍在植株上被看到，求解器要么重新打开 $`\ell`$ 并重新标注被采摘的轨迹片段（作为带来源记录（provenance）的 FM5 事件记录），要么把这次观测解释为一次出生，取代价较低者。目标孪生簇中的标签在验证关卡之前不锁定（见下文锁定策略）。
 
@@ -693,37 +668,23 @@ UV 关口在 `lab_v1` 之前预注册；以下条件必须全部满足，否则 
 
 **交接与重捕获。** $`t_{1,e}`$ 是在 $`t_{0,e}`$ 当帧或之后、锁定 ID $`\ell^{\star}_e`$ 挂接到某个 W 检测上的第一帧，$`m_e(t)`$ 是与该检测匹配的 GT 果实（若无则为 $`\varnothing`$），$`N_{\mathrm h}`$ 统计每个存在 GT 交接的事件，包括从未被检测到的目标。遮挡段 $`j`$ 是 $`\nu_W(f^{\star}, t) < 0.25`$ 持续 ≥ 0.2 s 的一段时间，结束于 $`t^{\mathrm{end}}_j`$；RAL 使用已锁定目标的输出流，并在执行时刻、接近结束或新的遮挡处右删失（right-censored）。
 
-```math
-\begin{aligned}
-t_{0,e} &= \min\{\, t > t_{\mathrm{sel},e} : \nu_W(f^{\star}_e, t) \ge 0.25,\ A_W(f^{\star}_e, t) \ge 1024\ \mathrm{px} \,\}, \qquad \mathrm{RAL}_j = \min\{\, t \ge t^{\mathrm{end}}_j : m(t') = f^{\star}\ \forall t' \in \{t, t+1, t+2\} \,\} - t^{\mathrm{end}}_j \\
-\mathrm{HS@}k &= \frac{1}{N_{\mathrm h}} \sum_e \mathbb 1\Big[ t_{1,e} \le t_{0,e} + k - 1,\ m_e(t_{1,e}) = f^{\star}_e,\ m_e(t) \in \{f^{\star}_e, \varnothing\}\ \forall t \in [t_{1,e},\, t_{0,e} + k - 1] \Big]
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} t_{0,e} &= \min\{\, t > t_{\mathrm{sel},e} : \nu_W(f^{\star}_e, t) \ge 0.25,\ A_W(f^{\star}_e, t) \ge 1024\ \mathrm{px} \,\}, \qquad \mathrm{RAL}_j = \min\{\, t \ge t^{\mathrm{end}}_j : m(t') = f^{\star}\ \forall t' \in \{t, t+1, t+2\} \,\} - t^{\mathrm{end}}_j \\ \mathrm{HS@}k &= \frac{1}{N_{\mathrm h}} \sum_e \mathbb 1\Big[ t_{1,e} \le t_{0,e} + k - 1,\ m_e(t_{1,e}) = f^{\star}_e,\ m_e(t) \in \{f^{\star}_e, \varnothing\}\ \forall t \in [t_{1,e},\, t_{0,e} + k - 1] \Big] \end{aligned}`$
 
 若锁定的 ID 先挂接到另一颗果实上（在 $`t^{\mathrm{end}}_j`$ 与取得最小值的 $`t`$ 之间存在某个 $`t''`$ 使 $`m(t'') \notin \{f^{\star}, \varnothing\}`$），则 $`\mathrm{RAL}_j = \infty`$；这样的遮挡段一直留在风险集中直到被删失，且从不计为事件。
 
 **错认孪生果与台账。** 若方法执行了动作则 $`a_e = 1`$，$`g_e`$ 是被执行的果实，若另一颗果实掉落或移动 > 10 mm 则 $`h_e = 1`$（闭环，依据采摘后的勘测）。$`g_e`$ 基于身份确定。在闭环中，它是经 V1 或 V2 识别、实际被摘下或被闭合夹爪握住的果实；否则是夹爪闭合时离工具中心点最近的 GT 果实，工具中心点通过 V2 观察到的枢轴或触碰流程标定到标记板 P，而不经过 $`X`$。在仅接近模式和离线回放中，$`g_e = m_e(t_{\mathrm{act}})`$：即其不依赖 FK 的 GT 掩膜与携带锁定 ID 的 W 检测相匹配（IoU ≥ 0.5）的 GT 果实，该检测取自执行帧（仅接近模式下为最后一帧），或取自其最后一次挂接帧（若该帧在 0.5 s 以内）；否则该次执行记为落空，$`g_e = \varnothing`$。离锁定的 $`\hat{\mathbf x}_e`$ 最近的 GT 果实只用于一个次要的定位指标。G0 模拟器和 `v0_pilot` 采用同样的评分方式。良性调换仍会破坏台账，这由 LS、LS_post、CE 和 FM5 来评分。对于 LS，$`\mathcal T`$ 是 1 Hz 采样的集合，每个条目映射到它出生时对应的 GT 果实，且从不重新匹配；若条目的粗粒度状态与 GT 不同（ON_PLANT = ACTIVE 或 TARGETED，§4），或 $`(\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top}(\Sigma_i + \Sigma^{\mathrm{gt}})^{-1}(\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) > \chi^2_3(0.997)`$，或在该度量下另一颗 GT 果实更近，或它与同一颗果实上的一个存活条目重复（计后出现的那个），或它是虚假条目（其中 $`\lVert\boldsymbol\mu_i - \mathbf x^{\mathrm{gt}}\rVert > 0.5\,\bar d`$ 的比例单独报告），则该条目是错误的；$`n^{\mathrm{miss}}_t`$ 统计植株上没有存活条目的 GT 果实。
 
-```math
-\begin{aligned}
-\mathrm{WTR} &= \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]}{\sum_e a_e}, \qquad \mathrm{WTR}_{\mathrm{harm}} = \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]\,\mathbb 1[C_{g_e} > 0 \lor h_e = 1]}{\sum_e a_e}, \qquad \mathrm{MR} = \frac{\sum_e a_e\,\mathbb 1[g_e = \varnothing]}{\sum_e a_e} \\
-\mathrm{LS} &= \frac{1}{\lvert\mathcal T\rvert} \sum_{t \in \mathcal T} \frac{n^{\mathrm{wrong}}_t + n^{\mathrm{miss}}_t}{n^{\mathrm{live}}_t + n^{\mathrm{miss}}_t}, \qquad \mathrm{CE}_t = n^{\mathrm{ledger}}_{\mathrm{on\,plant}}(t) - n^{\mathrm{gt}}_{\mathrm{on\,plant}}(t), \qquad \mathrm{HC} = \frac{\#\{f : C_f = 0,\ \text{picked}\}}{\#\{f : C_f = 0,\ \text{in the workspace box at start}\}}
-\end{aligned}
-```
+$`\displaystyle \begin{aligned} \mathrm{WTR} &= \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]}{\sum_e a_e}, \qquad \mathrm{WTR}_{\mathrm{harm}} = \frac{\sum_e a_e\,\mathbb 1[g_e \notin \{f^{\star}_e, \varnothing\}]\,\mathbb 1[C_{g_e} > 0 \lor h_e = 1]}{\sum_e a_e}, \qquad \mathrm{MR} = \frac{\sum_e a_e\,\mathbb 1[g_e = \varnothing]}{\sum_e a_e} \\ \mathrm{LS} &= \frac{1}{\lvert\mathcal T\rvert} \sum_{t \in \mathcal T} \frac{n^{\mathrm{wrong}}_t + n^{\mathrm{miss}}_t}{n^{\mathrm{live}}_t + n^{\mathrm{miss}}_t}, \qquad \mathrm{CE}_t = n^{\mathrm{ledger}}_{\mathrm{on\,plant}}(t) - n^{\mathrm{gt}}_{\mathrm{on\,plant}}(t), \qquad \mathrm{HC} = \frac{\#\{f : C_f = 0,\ \text{picked}\}}{\#\{f : C_f = 0,\ \text{in the workspace box at start}\}} \end{aligned}`$
 
 在已执行的采摘上，WTR + MR + 正确执行率 = 1；MR 与 WTR 并列报告（G0 备忘录中也是如此），而 $`W^{*}`$ 只使用 WTR。
 
 **风险与校准。** 设 $`\lambda = c_{\mathrm{look}} / C_{\mathrm{harm}}`$，M6 规则的章程形式为“当且仅当 $`p_{\mathrm{wrong}} \le \lambda`$ 时执行”，否则再看一次（最多 $`K_{\mathrm{look}}`$ 次），然后放弃；部署形式加入了 $`C_{\mathrm{abs}}`$（§6，M6）。扫描时把 $`c_{\mathrm{look}}`$ 乘以一个观察代价尺度 $`s`$（在 $`[10^{-2}, 10^{2}]`$ 上取对数网格），且 $`K_{\mathrm{look}} \in \{0, 1, 2\}`$，在每次 `lab_v1` 接近之后录制的脚本化再看一次片段上离线进行；每个对比方法在相同数量的工作点上扫描自己的阈值。P6 的工作点是在验证集上满足 $`\bar T \le \bar T_0 + 1\,\mathrm s`$ 的工作点中 WTR_harm 最低的那个，在测试评分之前固定；测试扫描上的包络和 AURC_T 仅作描述性报告。$`T_e`$ 包括观察时间以及花在被放弃事件上的时间，$`\bar T_0`$ 是始终执行时每次采摘的时间，$`r_{\mathrm{harm}}(T)`$ 是满足 $`\bar T \le T`$ 的工作点中最低的 WTR_harm，$`y_e = \mathbb 1[m_e(t_{\mathrm{act}}) \ne f^{\star}_e]`$ 是执行时刻锁定 ID 的身份错误，也就是 $`p_{\mathrm{wrong}}`$ 所预测的量。同时报告经典的风险-覆盖曲线及其 AURC（[Geifman et al.](https://arxiv.org/abs/1805.08206)，源自[选择性分类（selective classification）](https://arxiv.org/abs/1705.08500)）。ECE 使用 $`B`$ 个自适应（等质量）分箱，每箱至少 10 个正例。
 
-```math
-\bar T(s, K_{\mathrm{look}}) = \frac{\sum_e T_e(s, K_{\mathrm{look}})}{\sum_e a_e(s, K_{\mathrm{look}})}, \quad \mathrm{AURC}_T = \frac{1}{3\,\mathrm s} \int_{\bar T_0}^{\bar T_0 + 3\,\mathrm s} r_{\mathrm{harm}}(T)\,\mathrm dT, \quad \mathrm{ECE} = \sum_{b=1}^{B} \frac{n_b}{N} \bigl\lvert \bar y_b - \bar p_b \bigr\rvert, \quad \mathrm{Brier} = \frac{1}{N} \sum_e (p_{\mathrm{wrong},e} - y_e)^2
-```
+$`\displaystyle \bar T(s, K_{\mathrm{look}}) = \frac{\sum_e T_e(s, K_{\mathrm{look}})}{\sum_e a_e(s, K_{\mathrm{look}})}, \quad \mathrm{AURC}_T = \frac{1}{3\,\mathrm s} \int_{\bar T_0}^{\bar T_0 + 3\,\mathrm s} r_{\mathrm{harm}}(T)\,\mathrm dT, \quad \mathrm{ECE} = \sum_{b=1}^{B} \frac{n_b}{N} \bigl\lvert \bar y_b - \bar p_b \bigr\rvert, \quad \mathrm{Brier} = \frac{1}{N} \sum_e (p_{\mathrm{wrong},e} - y_e)^2`$
 
 **跟踪与一致性。** [TrackEval](https://github.com/JonathonLuiten/TrackEval) 按相机计算 HOTA、AssA、DetA 和 IDF1（MOTChallenge 格式，`--DO_PREPROC False`）；联合 HOTA、AssA 和 CVIDF1 在一个先 G 后 W 交错排列的虚拟序列上计算，使同一个 GT 到 ID 的映射跨越两台相机（已在手工计算的玩具算例上核对）；CVMA 实现为一个新的 `_BaseMetric` 子类；台账轨迹上的 3D HOTA 通过一个 `_BaseDataset` 子类计算，采用欧氏相似度且 `zero_distance` = $`\bar d`$。CVIDF1（跨视角 ID 精确率与召回率的调和平均）和 CVMA 遵循 [DIVOTrack](https://arxiv.org/abs/2302.07676)（$`m_t`$、$`fp_t`$、$`mme_t`$、$`gt_t`$ 分别是对各视角求和的漏检数、误检数、错配对数和 GT 目标数）。NEES 和 NIS 对每个事件和阶段只取一个样本（在 $`t_{0,e}`$ 和执行时刻）；NEES 使用 $`\Sigma_i + \Sigma^{\mathrm{gt}}`$，使用 RGB-D 时 NIS 中的 $`\mathbf u`$ 包含深度（$`m`$ = 3）。一个分箱（按 $`D`$、速度、遮挡划分）按 M2 的聚类稳健规则判定通过（均值的 95 % 聚类自助法 CI 包含 $`m`$，半宽 ≤ $`0.25\,m`$）；χ² 区间以及落在 95 % 椭圆内的比例（以 0.95 为中心的二项 95 % 区间）仅用于独立抽样的合成数据。任务指标：正确目标事件上接触时的 3D 误差；所有事件上的正确采摘率，放弃不算正确（人造果实：目标被摘下并落入收集箱且 $`h_e = 0`$；盆栽草莓：经 V1 确认的对目标的已核验抓取，且 $`h_e = 0`$）；从 $`t_{\mathrm{sel}}`$ 到释放或放弃的循环时间；从 W 采集到发布目标输出的延迟。
 
-```math
-\mathrm{CVMA} = 1 - \frac{\sum_t (m_t + fp_t + 2\,mme_t)}{\sum_t gt_t}, \qquad \mathrm{NEES} = (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top} (\Sigma_i + \Sigma^{\mathrm{gt}})^{-1} (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) \sim \chi^2_3, \qquad \mathrm{NIS} = (\mathbf u - \hat{\mathbf u}_i)^{\top} S_i^{-1} (\mathbf u - \hat{\mathbf u}_i) \sim \chi^2_m
-```
+$`\displaystyle \mathrm{CVMA} = 1 - \frac{\sum_t (m_t + fp_t + 2\,mme_t)}{\sum_t gt_t}, \qquad \mathrm{NEES} = (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i)^{\top} (\Sigma_i + \Sigma^{\mathrm{gt}})^{-1} (\mathbf x^{\mathrm{gt}} - \boldsymbol\mu_i) \sim \chi^2_3, \qquad \mathrm{NIS} = (\mathbf u - \hat{\mathbf u}_i)^{\top} S_i^{-1} (\mathbf u - \hat{\mathbf u}_i) \sim \chi^2_m`$
 
 </details>
 
