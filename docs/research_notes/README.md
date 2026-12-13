@@ -1,6 +1,6 @@
 # Research notes
 
-Raw outputs of the two research rounds behind `../research_report_zh.md`.
+Raw outputs of the three research rounds behind `../research_report_zh.md`.
 
 | File | What it is |
 |---|---|
@@ -14,10 +14,11 @@ Raw outputs of the two research rounds behind `../research_report_zh.md`.
 | `round2_novelty_judgment.md` | Adversarial novelty check against arXiv, with scores and ranking |
 | `round2_synthesis.md` | Synthesized design: the winner plus grafted elements |
 | `round2_critique.md` | Critic review of the synthesis |
+| `round3_scenario_tournament.md` | Round 3 (2026-12-13): search for scenarios better than fruit harvesting. 4 scouts proposed 18 candidates; 7 were shortlisted and adversarially verified (2 killed); 3 blind judges ranked the survivors against the anonymized harvesting baseline; a final critic checked for bias. Verdict: harvesting remains best (medium confidence) |
 
 **Precedence when files disagree:**
 1. `research_report_zh.md`, which applies all corrections.
-2. `round2_critique.md` and `round2_fact_checks.md`.
+2. `round2_critique.md`, `round2_fact_checks.md`, and in `round3_scenario_tournament.md` the final decision and the verifier verdicts (which override scout text).
 3. The `VERIFICATION` section at the end of each round-1 file.
 4. The researcher text.
 
