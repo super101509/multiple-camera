@@ -22,7 +22,7 @@
 
 - **问题。** 当固定相机把选定物体交接给移动的腕部相机、而其相邻物体外观相同时，机器人有多大概率对错误的那个执行动作？它能否在即将出错时察觉？
 - **方法。** 固定相机中的逐果台账（M1）；带传播协方差（propagated covariance）的 FK 投影先验（M2）；腕部轨迹片段（tracklet）（M3）；学习得到的不确定性（M4）；两阶段“先融合后链接”（fuse-then-link）关联（M5）；以及经校准的执行 / 再看一次 / 放弃规则，配合计数守恒（count conservation）的台账回写（write-back）（M6）。
-- **通俗地说。** 让固定相机和腕部相机认出它们看到的是同一颗果（尽管两者的视角、位置和视大小都不同），正是 DPT 的核心步骤：M2 预测台账中每颗果应出现在腕部画面的哪里，M5 对所有果实（而不只是目标）做关联。外观相似的孪生果是这种关联中最难的情形；“别摘错孪生果”指的是建立在关联之上的决策（M6）及其度量（WTR）。这依赖两台相机之间的 FK 链接。没有这种链接的相机（例如人戴的智能眼镜）只能改靠配准（registration）或外观，那是另一个问题，不在本项目范围内（§16）。
+- **通俗地说。** 让固定相机和腕部相机认出它们看到的是同一颗果（尽管两者视角不同，果实在图像中的位置和表观尺寸也不同），正是 DPT 的核心步骤：M2 预测台账中每颗果应出现在腕部视角中的什么位置，M5 对所有果实（而不只是目标）做关联。外观相似的孪生果是这种关联中最难的情形；“别摘错孪生果”指的是建立在关联之上的决策（M6）及其度量（WTR）。这依赖两台相机之间的 FK 链接；本项目的计划只用一台固定相机和一台腕部相机（§3）。没有这种链接的相机（例如人戴的智能眼镜）只能改靠配准（registration）或外观，那是另一个问题，不在本项目范围内（§16）。
 - **诚实关口（gate）。** 仅靠几何方法可能就已足够好。G0 在第 2 周用预注册（pre-registered）规则检验这一点。若确实足够，则放弃学习式嵌入（embeddings）（M4b），项目以“基准 + 失效区域图 + 台账簿记 + 先验证后执行 + 腕部到全局标注（wrist-to-global labels, W2G）”的形式继续。
 - **产出（计划）。** HandoffBench；交接指标（handoff metrics）：交接成功率（handoff success, HS@k）、重捕获延迟（re-acquisition latency, RAL）、错认孪生率（wrong-twin rate, WTR_harm / WTR_benign）、台账陈旧度（ledger staleness, LS）、采收完整度（harvest completeness, HC）、风险-覆盖（risk-coverage, RC）；失效区域图；以 Apache-2.0 开源的代码和以 CC BY 4.0 发布的数据。
 - **不作主张。** 同时配备两类相机的机器人（[PATHoBot](https://arxiv.org/abs/2010.16272) 两者都有）、跨相机果实关联本身（[Robofruit](https://arxiv.org/abs/2301.03947) 已针对单个目标实现）、机械臂掩膜（arm masking）、马氏距离门控（Mahalanobis gating）或手眼标定（hand-eye calibration）。
@@ -58,7 +58,7 @@
 | 在共同安装的相机之间反投影单个目标 | [Robofruit](https://arxiv.org/abs/2301.03947) | 同一采摘头上的固定外参；单个目标；没有出生、消亡或多次采摘台账 |
 | 在一次扫描内跟踪，每次扫描重新初始化 | [CLASP](https://arxiv.org/abs/2609.18051) | 没有跨扫描或跨采摘持续存在的身份 |
 
-据我们所知（带日期的检索记录见 §16），尚无经过评估的方法、数据集或指标涵盖静态相机与由运动学确定位姿的移动相机之间、众多外观相似实例的身份交接，包括只有腕部能看到的果实、因采摘而移除的果实，以及机械臂遮挡固定视角期间的间隙（gap）。2026 年末的相邻工作在策略内部隐式地处理跨视角身份：[ConsisX](https://arxiv.org/abs/2611.30308) 在估计出的三维坐标系中关联环境视角与腕部视角中的实体，[Sight](https://arxiv.org/abs/2611.39515) 在头部视角和腕部视角中监督目标区域；两者都以任务成功率评估。[Ren et al. 2026](https://arxiv.org/abs/2611.00978) 用门控关联检验把单个目标从固定相机绑定到腕部相机。我们不主张没有机器人同时搭载两类相机（[PATHoBot](https://arxiv.org/abs/2010.16272) 就有），也不主张跨相机果实关联不存在（Robofruit 针对单个目标实现了它）。
+据我们所知（带日期的检索记录见 §16），尚无经过评估的方法、数据集或指标涵盖静态相机与由运动学确定位姿的移动相机之间、众多外观相似实例的身份交接，包括只有腕部能看到的果实、因采摘而移除的果实，以及机械臂遮挡固定视角期间的间隙（gap）。2026 年末的相邻工作在策略内部处理跨视角身份，并以任务成功率评判：[ConsisX](https://arxiv.org/abs/2611.30308) 在估计出的三维坐标系中关联环境视角与腕部视角中的实体，其关联模块只通过动作损失训练；[Sight](https://arxiv.org/abs/2611.39515) 在头部视角和腕部视角中监督目标区域。[Ren et al. 2026](https://arxiv.org/abs/2611.00978) 用门控关联检验把单个目标从固定相机绑定到腕部相机。我们不主张没有机器人同时搭载两类相机（[PATHoBot](https://arxiv.org/abs/2010.16272) 就有），也不主张跨相机果实关联不存在（Robofruit 针对单个目标实现了它）。
 
 ### 错认孪生果为何要紧，何时无妨
 
@@ -1052,17 +1052,17 @@ multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (C
 | [Zhu et al. 2026](https://arxiv.org/abs/2606.14089) | 带一台固定在机架上的 ToF 相机的双臂苹果采摘机器人（1,738 次机械臂循环中每次尝试成功率 80.0 %）；认为眼在手上会带来模糊和深度退化 | DPT 实测腕部包络，而不是假定它 | 反方论点；RQ5 |
 | 单目标融合或切换：[Beldek 2025](https://arxiv.org/abs/2502.12406)、[Cuevas-Velasquez 2018](https://arxiv.org/abs/1803.02285)、[Zarei 2025](https://arxiv.org/abs/2510.05536)、[Flandin et al. 2000](https://ieeexplore.ieee.org/document/846442)、[Lippiello et al. 2007](https://doi.org/10.1109/TRO.2006.886832) | 针对单个目标融合或切换固定视角与腕部视角 | 不在外观相似的实例之间进行身份推理；没有出生或消亡 | B8、B9；证据 |
 | 农业 MOT：[MOT-DETR](https://arxiv.org/abs/2311.15674)、[MinkSORT](https://arxiv.org/abs/2307.05219)、[Rapado-Rincon et al. 2022](https://arxiv.org/abs/2211.02760)（3D）；[AgriSORT](https://arxiv.org/abs/2309.13393)（2D，带相机运动补偿） | 用一台装在机器人上的移动相机跟踪果实 | 一台移动相机，没有跨视角交接 | B7 |
-| 跨视角 MOT、多视角实例关联与第一/第三人称（ego-exo）对应：[DIVOTrack](https://arxiv.org/abs/2302.07676)、[MessyTable](https://arxiv.org/abs/2007.14878)、[Ego-Exo4D](https://arxiv.org/abs/2311.18259)、[O-MaMa](https://arxiv.org/abs/2506.06026)、[VGGT-Segmentor](https://arxiv.org/abs/2604.13596) | 在移动视角间保持身份；在多个视角之间关联可能完全相同、堆叠或被遮挡的实例（MessyTable）；第一/第三人称掩膜对应 | 没有连接各视角的运动学链；第一/第三人称方法大多是单次查询 | B6；CVIDF1 和 CVMA |
+| 跨视角 MOT、多视角实例关联与第一/第三人称（ego-exo）对应：[DIVOTrack](https://arxiv.org/abs/2302.07676)、[MessyTable](https://arxiv.org/abs/2007.14878)、[Ego-Exo4D](https://arxiv.org/abs/2311.18259)、[O-MaMa](https://arxiv.org/abs/2506.06026)、[VGGT-Segmentor](https://arxiv.org/abs/2604.13596) | 在移动视角间保持身份；在多个视角之间关联可能完全相同、堆叠或被遮挡的实例（MessyTable）；第一/第三人称掩膜对应 | 没有连接各视角的运动学链；第一/第三人称方法回答的大多是单个查询 | B6；CVIDF1 和 CVMA |
 | [MVTracker](https://arxiv.org/abs/2508.21060)、[He et al. 2022](https://arxiv.org/abs/2202.12557)、[HortiBot](https://arxiv.org/abs/2403.15306)、[Active Observation](https://arxiv.org/abs/2611.30658) | 已知位姿下的多视角点跟踪；重塑运动以避免自遮挡；额外的机械臂作为主动感知头或观察者 | 跟踪的是点而非身份；硬件策略不同 | 可能的 M3 组件；替代设计 |
 | [GraphGit](https://arxiv.org/abs/2612.13192)（2026 年 12 月） | 固定 D435i + 腕部鱼眼相机；带高斯位置和轨迹状态的版本化场景图；对不透明箱中的物体计数 | 没有在密集的外观相似实例之间做运动学关联，没有传播的标定不确定性，没有交接指标 | 2026 年在记忆方面最接近的工作；收窄了非主张 |
 | [MaskHarness-WAM](https://arxiv.org/abs/2609.19974)（2026） | 按顺序操作外观完全相同的物体；经验证的全局视角掩膜锚定身份，腕部视角补充几何信息 | 身份由策略层面的约束框架保持，而不是通过带运动学先验的跨视角关联 | 可选策略基线最接近的例子 |
-| [ConsisX](https://arxiv.org/abs/2611.30308)（2026 年 11 月） | 使用环境相机和腕部相机的视觉-语言-动作（VLA）策略；把两个视角中的实体放进由预训练三维模型（VGGT-Ω）估计的共享三维坐标系，以减少跨视角错误关联 | 关联是隐式的，以任务成功率评判；几何由图像估计，而不是由 FK 给出；没有台账、出生、消亡或交接指标 | 同期工作；2026 年在关联方面最接近的工作 |
-| [Sight](https://arxiv.org/abs/2611.39515)（2026 年 11 月） | 一种后训练（post-training）方法，在干扰物中确定由哪只手臂操作哪个目标；头部视角和执行手臂的腕部视角为目标区域和末端执行器区域提供监督 | 身份以注意力监督的形式进入策略，而不是显式的跨视角关联 | 同期工作；相邻 |
-| [Ren et al. 2026](https://arxiv.org/abs/2611.00978) | 固定相机选定目标，并预测腕部相机应观察到的支撑点；腕部检测通过门控关联检验与之绑定，腕部位姿取曝光时刻的值 | 只有单个目标；未报告外观相似场景的评估，也没有由不确定性驱动的决策 | B5 的单目标先例；非主张 |
-| [RayWrist](https://arxiv.org/abs/2612.14342)（2026 年 12 月）、[EyeRobot 2.0](https://arxiv.org/abs/2610.03710)（2026） | RayWrist 利用机器人-相机几何，为冻结的策略补全缺失的腕部视角特征；EyeRobot 2.0 用主动注视的双目头部取代腕部相机 | 处理的是特征或视角控制，而不是身份 | 替代设计 |
-| [MV-RoboBench](https://arxiv.org/abs/2510.19400)（2025） | 评估视觉-语言模型在机器人场景中多视角空间推理能力的基准 | 在其跨视角匹配任务上，最好的模型得分 39.50，人类为 95.02 | 说明通用模型没有解决跨视角身份问题 |
-| [Ledger](https://arxiv.org/abs/2609.34554)（2026 年 9 月） | 面向视觉-语言-动作策略的外部物体记忆（“the ledger”），由跟踪器和描述生成器构建，由规划器读取 | 同名不同物：DPT 的台账是由固定相机维护、带协方差的逐果几何状态 | 仅是重名 |
-| 通过注视、指点或第一人称视角进行的人类指认：[Shafti et al. 2018](https://arxiv.org/abs/1809.08095)、[HARMONIC](https://arxiv.org/abs/1807.11154)、[Sibirtseva et al. 2018](https://arxiv.org/abs/1801.08760)、[FAM-HRI](https://arxiv.org/abs/2503.16492)、[GAMMA](https://arxiv.org/abs/2601.05336)、[Gaze2Act](https://arxiv.org/abs/2605.30282)、[EDITH](https://arxiv.org/abs/2606.10276)、[HABIT](https://arxiv.org/abs/2606.31682)、[MIGU](https://arxiv.org/abs/2609.24995)、[IAE](https://arxiv.org/abs/2610.12157)、[HEIR](https://arxiv.org/abs/2611.17238)；不确定时请求帮助：[KnowNo](https://arxiv.org/abs/2307.01928) | 人通过注视、指点或佩戴相机指出目标（其中几项使用智能眼镜），机器人据此确定目标，有的在没把握时反问；有的要区分相似或相同的候选物 | 线索来自人，而不是来自运动学链接的相机；使用佩戴式相机时，身份要靠配准、跨视角匹配或外观 | 不在范围内（§3 只涵盖一台固定相机和一台腕部相机）；为将来可能的指认扩展提供已有工作参考 |
+| [ConsisX](https://arxiv.org/abs/2611.30308)（2026 年 11 月） | 使用环境相机和腕部相机的视觉-语言-动作（VLA）策略；把两个视角中的实体放进由预训练三维模型（VGGT-Ω）估计的共享三维坐标系，以减少跨视角错误关联 | 关联是策略内部的显式模块（先做软性的跨视角匹配，再做一对一的实体配对），但只通过动作损失训练，也只以任务成功率评判；几何由图像估计，而不是由 FK 给出；没有台账、出生、消亡或交接指标 | 同期工作；2026 年在关联方面最接近的工作 |
+| [Sight](https://arxiv.org/abs/2611.39515)（2026 年 11 月） | 一种后训练（post-training）方法，在干扰物中确定由哪只手臂操作哪个目标；头部视角和执行手臂的腕部视角为目标区域和末端执行器区域提供监督 | 语言条件指明执行的手臂和一个可区分的目标，目标以区域先验和注意力监督的形式进入策略，而不是显式的跨视角关联 | 同期工作；相邻 |
+| [Ren et al. 2026](https://arxiv.org/abs/2611.00978) | 固定相机选定目标，并预测腕部相机应观察到的支撑点；腕部检测通过门控关联检验与之绑定，腕部位姿取曝光时刻的值 | 只有单个目标；未报告外观相似场景的评估，也未报告由关联不确定性驱动的决策（其语言层会在指令有歧义时提出澄清问题） | B3 类的单目标先例；非主张 |
+| [RayWrist](https://arxiv.org/abs/2612.14342)（2026 年 12 月）、[EyeRobot 2.0](https://arxiv.org/abs/2610.03710)（2026） | RayWrist 在机器人-相机几何的引导下，利用保留的相机视角为冻结的策略补全缺失的腕部视角特征；EyeRobot 2.0 用一台固定的双目相机取代腕部相机，并通过图像变换合成注视 | 处理的是特征或视角控制，而不是身份 | 替代设计 |
+| [MV-RoboBench](https://arxiv.org/abs/2510.19400)（2025） | 评估视觉-语言模型在机器人场景中多视角空间推理能力的基准 | 是基于多个视角的选择题，而不是身份跟踪；在其跨视角匹配任务上，最好的模型（Gemini-2.5-pro）准确率为 39.50 %，人类为 95.02 % | 证据：通用模型没有解决跨视角身份问题 |
+| [Ledger](https://arxiv.org/abs/2609.34554)（2026 年 9 月） | 面向视觉-语言-动作策略的外部物体记忆（“the ledger”），由跟踪器和描述生成器构建，由规划器读取 | 同名且思路相关：它的 ledger 是一份显式的逐物体记录（图像轨迹，以及物体被遮盖等事件），由仿真中的一台固定相机建立，没有协方差，也没有跨视角关联；DPT 的台账（ledger）是由固定相机维护、带协方差的逐果几何状态 | 重名；在记忆方面相邻 |
+| 通过注视、指点或第一人称视角进行的人类指认：[Shafti et al. 2018](https://arxiv.org/abs/1809.08095)、[FAM-HRI](https://arxiv.org/abs/2503.16492)、[GAMMA](https://arxiv.org/abs/2601.05336)、[Gaze2Act](https://arxiv.org/abs/2605.30282)、[EDITH](https://arxiv.org/abs/2606.10276)、[HABIT](https://arxiv.org/abs/2606.31682)、[MIGU](https://arxiv.org/abs/2609.24995)、[IAE](https://arxiv.org/abs/2610.12157)、[HEIR](https://arxiv.org/abs/2611.17238)；在共享自主（shared autonomy）中记录的注视和第一人称视频：[HARMONIC](https://arxiv.org/abs/1807.11154)；有歧义或不确定时反问或请求帮助：[Sibirtseva et al. 2018](https://arxiv.org/abs/1801.08760)（借助可视化消除口头请求的歧义）、[KnowNo](https://arxiv.org/abs/2307.01928) | 人通过注视、指点、说话或佩戴相机指出目标（其中几项使用智能眼镜），机器人据此确定目标；有的在没把握时反问，有的要区分相似或相同的候选物 | 线索来自人，而不是来自运动学链接的相机；使用佩戴式相机时，身份要靠配准、跨视角匹配或外观 | 不在范围内（§3 只涵盖一台固定相机和一台腕部相机）；为将来可能的指认扩展提供已有工作参考 |
 | [Velasquez et al. 2026](https://arxiv.org/abs/2612.04687) | 基于示教、使用手上相机和 ToF 的苹果采摘 | 没有静态相机台账 | 同期工作；每月复查 |
 | [PATHoBot](https://arxiv.org/abs/2010.16272) | 带相机阵列和机械臂的温室推车 | 两类相机都有；未找到已发布的跨视角果实身份标签 | 先例（非主张） |
 | [Pauwels et al. 2014](https://doi.org/10.1109/IROS.2014.6942936) | 用标定不精确的移动 RGB-D 相机实时跟踪多个物体的位姿 | 仅读过摘要（未核实）；撰写任何论文前需阅读全文 | 先例 |
@@ -1093,7 +1093,7 @@ multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (C
 
 查询在 arXiv（按最新排序）和网络搜索上运行。*Eye-in-hand eye-to-hand fruit or camera; eye-in-hand harvesting; wrist camera fruit*：CLASP、一个眼在手上的光谱感知草莓系统（[2606.28555](https://arxiv.org/abs/2606.28555)）、AnchorHEC、SyncHeC、MEMS-HEC、Active Observation、DARP、Velasquez et al.、一个果园修剪策略（[2609.24906](https://arxiv.org/abs/2609.24906)）以及 OrchardBench；结论：无威胁，DARP 是相邻数据集。*Identical or look-alike objects, robot manipulation, identity*：MaskHarness-WAM、一个面向 VLA 的事件关联记忆（[2612.08651](https://arxiv.org/abs/2612.08651)）、一个带外观相似干扰物的记忆基准（[2611.30047](https://arxiv.org/abs/2611.30047)）以及 GraphGit（已读全文）；结论：相邻，因为 2026 年在策略和记忆层面上，相同物体之间的身份问题很活跃，这收窄了非主张。*Wrist camera identity handoff; cross-view association robot wrist camera; global camera wrist camera harvesting; fixed + wrist instance association with a kinematic prior*：未发现匹配的工作（已于 2026-12-14 更正，见下）。
 
-**2026-12-14 更新。** 在检查第二台相机能否换成机器人头部相机或人戴的智能眼镜时，又做了一轮检索，发现了上次检查遗漏的工作。*相邻：*[ConsisX](https://arxiv.org/abs/2611.30308) 和 [Sight](https://arxiv.org/abs/2611.39515) 在策略内部处理环境或头部视角与腕部视角之间外观相似或带干扰物的目标。*部分重合（单个目标）：*[Ren et al. 2026](https://arxiv.org/abs/2611.00978) 用门控关联检验把单个目标从固定相机绑定到腕部相机。*其他新发现：*[RayWrist](https://arxiv.org/abs/2612.14342) 和 [EyeRobot 2.0](https://arxiv.org/abs/2610.03710)（替代设计）、[MV-RoboBench](https://arxiv.org/abs/2510.19400)（证据）、[Ledger](https://arxiv.org/abs/2609.34554)（仅是重名），以及通过人的注视、指点或第一人称视角进行的指认，其已有工作从 2018 年延续到 2026 年 12 月（见上表；另有 [GazeWAM](https://arxiv.org/abs/2612.06653) 从第一人称注视预测意图）。结论：相邻。DPT 的窄主张（§3）依然成立；单目标的固定到腕部绑定加入非主张。
+**2026-12-14 更新。** 在检查与腕部相机配对的相机能否从固定相机换成机器人头部相机或人戴的智能眼镜时，又做了一轮检索，发现了上次检查遗漏的工作。*相邻*：[ConsisX](https://arxiv.org/abs/2611.30308) 和 [Sight](https://arxiv.org/abs/2611.39515) 在策略内部处理环境或头部视角与腕部视角之间外观相似或带干扰物的目标。*重叠（仅单个目标）*：[Ren et al. 2026](https://arxiv.org/abs/2611.00978) 用门控关联检验把单个目标从固定相机绑定到腕部相机。*其他新发现*：[RayWrist](https://arxiv.org/abs/2612.14342) 和 [EyeRobot 2.0](https://arxiv.org/abs/2610.03710)（替代设计）、[MV-RoboBench](https://arxiv.org/abs/2510.19400)（证据）、[Ledger](https://arxiv.org/abs/2609.34554)（重名；在记忆方面相邻），以及通过人的注视、指点或第一人称视角进行的指认，本文引用的已有工作从 2018 年延续到 2026 年 11 月（见上表；另有 2026 年 12 月的 [GazeWAM](https://arxiv.org/abs/2612.06653) 从第一人称注视预测意图）。结论：ConsisX 和 Sight 为相邻；Ren et al. 2026 为重叠，但仅限单个目标，按 §18 触发 ADR-069。DPT 的窄主张（§3）依然成立；从固定相机到腕部相机的单目标绑定已列入非主张。
 
 </details>
 
@@ -1152,7 +1152,7 @@ multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (C
 每一行将成为一个 `docs/adr/ADR-###-short-title.md`（§18）。“提议中”表示该决策已在本 README 中采用，但仍需签字确认或章程变更。
 
 <details>
-<summary>决策日志：ADR-001 至 ADR-068</summary>
+<summary>决策日志：ADR-001 至 ADR-069</summary>
 
 | ADR | 决策 | 状态 | 理由 | 被否决的备选方案 |
 |---|---|---|---|---|
@@ -1224,6 +1224,7 @@ multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (C
 | ADR-066 | 部署的验证规则加入放弃代价 $`C_{\mathrm{abs}}`$ 和实测的观察结果 $`P(p' \mid p)`$；章程规则作为其特例和一项消融保持可见；RC 扫描用 $`s`$ 缩放观察代价，且 $`K_{\mathrm{look}} \in \{0, 1, 2\}`$；P6 工作点是满足 $`\bar T \le \bar T_0 + 1\,\mathrm s`$ 的工作点中验证集 WTR_harm 最低者 | 提议中（需章程确认：章程固定了执行规则） | 章程规则从不权衡观察与放弃，并假定观察总能澄清身份；在验证集上选定工作点使 P6 保持为一项预注册检验 | 仅用章程规则；信息价值规划；在测试集上选择 P6 工作点；覆盖率最大的工作点（它选出的是始终执行） |
 | ADR-067 | G0 改进：次要统计量 $`W^{*}_{\mathrm{prop}}`$；平均网格中只用 RGB-D 腕部（45 个单元）；接近角 40-80 deg；IK 可行的预位姿；按回合的延迟偏移加按帧的抖动；`v0_pilot` 的检测由人工点选；按实测 G 深度 σ 判定是否属于 $`\mathcal{R}`$（D = 2.0 m 作为退路）；先根据 $`\sigma_z(D)`$ 膨胀，再根据近距离数据调整机器人误差；零件运输期间准备好代码；按 §5 的 Lite 6 触发条件进入硬件分支 | 已接受（$`W^{*}_{\mathrm{prop}}`$ 封顶是一个待定的章程问题） | 规则和 τ 保持章程原样，同时模拟器与实验台相匹配，避免偏向 GO | RGB-D 与仅 RGB 等权重；0-60 deg；直线 0.50 m 接近；按帧抽取延迟；所有误差共用一个膨胀因子 |
 | ADR-068 | GT 目标：通过 V2 运动相关性使 G、W 和 V2 的计时 ≤ 2 ms（95 % CI 半宽），V1 对静态果实和事件时间 ≤ 1 帧；借助 0.6 m 以内的全局快门 V2 和多标签标记板使腕部 GT 位姿 ≤ 0.7 mm 和 0.1 deg，否则测量并扣除 $`\Sigma_{\mathrm{GT}}`$；果实中心使用端到端 $`\Sigma^{\mathrm{gt}}`$ | 已接受 | 0.3 m/s 下 33 ms 的一帧约为 10 mm，大于要测量的误差；GT 必须比 $`X`$ 半宽紧约 3 倍 | 仅用 LED 计时，精度一帧；2 mm 和 0.5 deg 的腕部 GT |
+| ADR-069 | 2026-12-14 的同期工作更新（§16）：形成差异。Ren et al. 2026 把单个目标从固定相机绑定到腕部相机，作为已有工作列入现有非主张“通过标定或 FK 在视角之间投影选定目标”（§3）；ConsisX 和 Sight 记为相邻工作（§1、§16）；§3 的主张不变 | 提议中 | Ren et al. 2026 满足 §18 的触发条件，但只针对单个目标；这轮检索没有找到借助运动学先验、在固定相机与移动相机之间关联众多外观相似实例，并包含出生、消亡和经校准的先验证后执行规则的工作 | 调整范围；提前发表研讨会版本 |
 
 </details>
 
@@ -1246,7 +1247,7 @@ multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (C
 
 ## <a name="20-background-research"></a>20. 背景研究
 
-本设计之前进行过一轮 AI 辅助的文献与场景调研（2026 年 12 月）。其工作笔记不属于本设计，也不再维护；与本 README 有出入时，以本 README 为准。本设计所依据的文献见 §16 和参考资料。2026-12-14 的一次后续检查讨论了第二台相机能否换成机器人头部相机或人戴的智能眼镜；其结论体现在 TL;DR 的“通俗地说”一条和 §16 的更新中。
+本设计之前进行过一轮 AI 辅助的文献与场景调研（2026 年 12 月）。其工作笔记不属于本设计，也不再维护；与本 README 有出入时，以本 README 为准。本设计所依据的文献见 §16 和参考资料。2026-12-14 的一次后续检查讨论了与腕部相机配对的相机能否从固定相机换成机器人头部相机或人戴的智能眼镜；其结论体现在 TL;DR 的“通俗地说”一条、§16 的更新和 ADR-069 中。
 
 ## <a name="references"></a>参考资料
 
