@@ -94,7 +94,10 @@ limitations. At freeze, record:
   (`hardware/so101/so101_new_calib.urdf`, `hardware/so101/mount_d405.yaml`,
   `hardware/so101/README.md` with the URDF pin, `sim/g0/conf/*.yaml`).
   `dpt/platform/calib`, `capture`, `recorder` and `dpt/cli` are outside it (ADR-070 D11), so
-  bring-up fixes there do not change it. `tests/sim/test_run.py` fails if a run imports or
+  bring-up fixes there do not change it. Planned arm-control and safety code goes into new
+  modules the simulator never imports (`dpt.platform.safety`, `dpt.platform.arm`), never
+  into `so101.py`, `reach.py` or `dpt/platform/__init__.py`, so writing it after the tag
+  changes no hashed file. `tests/sim/test_run.py` fails if a run imports or
   reads a repository file outside these globs. To fill in at freeze. Each run also records
   its Python, numpy, scipy and PyYAML versions.
 

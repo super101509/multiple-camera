@@ -77,10 +77,10 @@ README §5 的 G0-lite 清单须在第 8 天前完成；若到那时仍未测得
 | B3、B5 和 B5p 的真实数据回放；真实残差的 NIS | 模拟器基线、`dpt.prior`、`dpt.assoc` 已有 | 适配器计划中 |
 | DROID 检查 | 无 | 计划中 |
 | 运行健全性测试的 CI | 无（没有 `.github/`） | 计划中 |
-| G0 中新动作在固定版本 URDF 上的运动学空跑（dry run）（README §17）：关节限位、禁入框、最低高度 | `dpt.platform.so101`（`fk`、`within_limits`）；`dpt.platform.reach.plan_approach` 沿接近路径检查关节限位和 0.02 m 的高度下限（估计） | 部分已有；禁入框检查和覆盖整条轨迹的最低高度检查计划中 |
+| G0 中新动作在固定版本 URDF 上的运动学空跑（dry run）（README §17）：关节限位、禁入框、最低高度 | `dpt.platform.so101`（`fk`、`within_limits`）；`dpt.platform.reach.plan_approach` 沿接近路径检查关节限位和 0.02 m 的高度下限（估计） | 部分已有；禁入框检查和覆盖整条轨迹的最低高度检查计划中（新模块 `dpt.platform.safety`，不在代码哈希之内） |
 | 新动作的 MuJoCo 空跑 | 无 | 计划中（WP1.10） |
 
-标签所记录的分析代码哈希（`python -m sim.g0.run --code-hash`）覆盖模拟器在仓库内的导入闭包及其读取的数据文件（ADR-070 D11）：`sim/__init__.py`、`sim/g0/*.py`、`dpt/__init__.py`、`dpt/core/*.py`、`dpt/prior/*.py`、`dpt/assoc/*.py`、`dpt/platform/__init__.py`、`dpt/platform/so101.py`、`dpt/platform/reach.py`、`hardware/so101/so101_new_calib.urdf`、`hardware/so101/mount_d405.yaml`、`hardware/so101/README.md` 和 `sim/g0/conf/*.yaml`。对采集、录制器、标定和 CLI 的修复（`dpt/platform/capture`、`recorder`、`calib`、`dpt/cli`）不会改变它。若一次运行导入或读取了其范围之外的仓库文件，`tests/sim/test_run.py` 就会失败（[O12](#owner)）。
+标签所记录的分析代码哈希（`python -m sim.g0.run --code-hash`）覆盖模拟器在仓库内的导入闭包及其读取的数据文件（ADR-070 D11）：`sim/__init__.py`、`sim/g0/*.py`、`dpt/__init__.py`、`dpt/core/*.py`、`dpt/prior/*.py`、`dpt/assoc/*.py`、`dpt/platform/__init__.py`、`dpt/platform/so101.py`、`dpt/platform/reach.py`、`hardware/so101/so101_new_calib.urdf`、`hardware/so101/mount_d405.yaml`、`hardware/so101/README.md` 和 `sim/g0/conf/*.yaml`。对采集、录制器、标定和 CLI 的修复（`dpt/platform/capture`、`recorder`、`calib`、`dpt/cli`）不会改变它。计划中的机械臂控制和安全代码写进模拟器从不导入的新模块（空跑检查放在 `dpt.platform.safety`，控制器及其看门狗放在 `dpt.platform.arm`），从不写进 `so101.py`、`reach.py` 或 `dpt/platform/__init__.py`，因此在打标签之后编写它们不会改变任何计入哈希的文件。若一次运行导入或读取了其范围之外的仓库文件，`tests/sim/test_run.py` 就会失败（[O12](#owner)）。
 
 **运行器行为（`python -m sim.g0.run`）。**
 

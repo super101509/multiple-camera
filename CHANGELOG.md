@@ -128,7 +128,8 @@ Notable changes to this project. The format follows
 - Hardware: nothing ordered, assembled, powered or measured.
 - Code planned for G0: the LeRobot joint reader and the arm controller (speed limits, step clips,
   keep-out boxes, heartbeat watchdog); the keep-out and whole-trajectory minimum-height checks of
-  the kinematic dry run (README §17); MuJoCo dry runs (WP1.10); V1 capture; click annotation with
+  the kinematic dry run (README §17), both as new modules outside the simulator code hash
+  (`dpt.platform.arm`, `dpt.platform.safety`); MuJoCo dry runs (WP1.10); V1 capture; click annotation with
   SAM 2.1; real-data replay and NIS; the glue that writes `measured_errors.json` from
   `calib.json`, FK tier 0, the latency estimate and the G depth points (outside the code hash),
   and the inflation step; the DROID check; CI.

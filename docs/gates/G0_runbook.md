@@ -100,7 +100,7 @@ Nothing below has run on hardware. "Exists" code is unit-tested on synthetic or 
 | Real-data replay of B3, B5 and B5p; NIS of real residuals | simulator baselines, `dpt.prior`, `dpt.assoc` exist | adapter planned |
 | DROID check | none | planned |
 | CI running the sanity tests | none (no `.github/`) | planned |
-| G0 kinematic dry run of new motions on the pinned URDF (README §17): joint limits, keep-out boxes, minimum height | `dpt.platform.so101` (`fk`, `within_limits`); `dpt.platform.reach.plan_approach` checks joint limits and a 0.02 m height floor (est.) along approach paths | partly exists; the keep-out-box check and a minimum-height check over whole trajectories are planned |
+| G0 kinematic dry run of new motions on the pinned URDF (README §17): joint limits, keep-out boxes, minimum height | `dpt.platform.so101` (`fk`, `within_limits`); `dpt.platform.reach.plan_approach` checks joint limits and a 0.02 m height floor (est.) along approach paths | partly exists; the keep-out-box check and a minimum-height check over whole trajectories are planned (new module `dpt.platform.safety`, outside the code hash) |
 | MuJoCo dry run of new motions | none | planned (WP1.10) |
 
 The analysis-code hash that the tag records (`python -m sim.g0.run --code-hash`) covers the
@@ -109,7 +109,7 @@ simulator's import closure inside the repository and the data files it reads (AD
 `dpt/assoc/*.py`, `dpt/platform/__init__.py`, `dpt/platform/so101.py`, `dpt/platform/reach.py`,
 `hardware/so101/so101_new_calib.urdf`, `hardware/so101/mount_d405.yaml`,
 `hardware/so101/README.md` and `sim/g0/conf/*.yaml`. Capture, recorder, calibration and CLI fixes
-(`dpt/platform/capture`, `recorder`, `calib`, `dpt/cli`) leave it unchanged.
+(`dpt/platform/capture`, `recorder`, `calib`, `dpt/cli`) leave it unchanged. Planned arm-control and safety code goes into new modules that the simulator never imports (`dpt.platform.safety` for the dry-run checks, `dpt.platform.arm` for the controller and its watchdog), never into `so101.py`, `reach.py` or `dpt/platform/__init__.py`, so writing it after the tag changes no hashed file.
 `tests/sim/test_run.py` fails if a run imports or reads a repository file outside it
 ([O12](#owner)).
 

@@ -12,6 +12,12 @@
 * :mod:`dpt.platform.recorder`: the sidecar-only episode recorder and its integrity checker
   (M0.7 lite, WP0.6; README section 5, "Recording format"; ADR-030, ADR-031).
 
+Planned (README section 17): :mod:`dpt.platform.safety`, the G0 kinematic dry-run checks
+(keep-out boxes, minimum height over whole trajectories), and :mod:`dpt.platform.arm`, the arm
+controller with speed limits, step clips and the heartbeat watchdog. Both are new modules that
+the simulator never imports; ``so101``, ``reach`` and this ``__init__`` are not edited for
+them, so writing them after the tag ``prereg/g0`` changes no hashed file.
+
 All of them are tested on synthetic or fake data only; none has run on hardware yet. This
 ``__init__`` imports nothing, so importing ``dpt.platform.so101`` or ``dpt.platform.reach``
 (as the G0 simulator does) does not load ``calib``, ``capture`` or ``recorder``; that keeps
