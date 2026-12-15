@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+build/
+dist/
+
+# Recorded data never live in git (README section 12)
+dpt-data/
+outputs/
+experiments/**/outputs/
+sim/g0/out/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
