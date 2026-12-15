@@ -6,7 +6,7 @@
 
 以机械臂的正向运动学（forward kinematics）为概率先验（probabilistic prior），结合细胞跟踪式的全局数据关联（global data association），使固定相机的逐物体身份台账（identity ledger）与移动的腕部相机保持一致，让机器人在外观相似的实例（look-alikes）中对准预期目标，并在没有把握时能够自知。
 
-**状态：** 设计阶段。目前尚无代码、数据、硬件搭建或结果；以下内容均为计划。本项目为独立提案，不隶属于任何机构，也未获任何机构背书。计划按 2027 年 1 月启动编排，仅供参考；所有日期随实际启动时间顺延。
+**状态：** 设计阶段。目前只有不依赖硬件的 G0 代码，且只在合成数据或模拟设备上测试过（§12）；尚无数据、硬件搭建或结果；以下其余内容均为计划。本项目为独立提案，不隶属于任何机构，也未获任何机构背书。计划按 2027 年 1 月启动编排，仅供参考；所有日期随实际启动时间顺延。
 
 | 项目 | 摘要 |
 |---|---|
@@ -159,7 +159,7 @@
 
 ## <a name="4-system-overview"></a>4. 系统概览
 
-计划中的设计；目前尚无代码。
+计划中的设计。目前只有不依赖硬件的 G0 代码（§12），且只在合成数据或模拟设备上测试过：SE(3) 与相机工具、M2 投影先验、M5 第一阶段、SO-101 运动学、联合 BA、采集层、旁路文件（sidecar）记录器和 G0 模拟器。尚未在硬件上运行过任何东西。
 
 ```mermaid
 flowchart LR
@@ -911,7 +911,7 @@ gantt
 
 ## <a name="12-repository-layout-and-engineering-conventions"></a>12. 仓库结构与工程约定
 
-下文所述内容目前都还不存在。录制的数据从不放入 git：原始录制存放在本地的 `dpt-data/` 根目录（§5），发布版本存放在 Hugging Face Hub 和 Zenodo（§7）。
+以下内容大部分仍为计划。截至 2026-12-15 已存在、不依赖硬件、只在合成数据或模拟设备上测试过的有：`pyproject.toml` 和 `uv.lock`；`CHANGELOG.md` 和 `DEVIATIONS.md`；`dpt/core/`（SE(3)、相机、统计、URDF 正向运动学）；`dpt/prior/`（M2，一阶）；`dpt/assoc/`（M5 第一阶段）；`dpt/platform/`（SO-101 运动学与可达性研究、联合 BA、采集层、旁路文件记录器）；`dpt/cli/`（`python -m dpt.cli.record`）；`sim/g0/`；`tests/`；`hardware/so101/`（锁定版本的 URDF、名义 D405 支架）和 `hardware/bom_g0.csv`；以及 `docs/gates/`、`docs/prereg/`、`docs/safety/`。目前还没有 LICENSE、CI 或 `.github/`。录制的数据从不放入 git：原始录制存放在本地的 `dpt-data/` 根目录（§5），发布版本存放在 Hugging Face Hub 和 Zenodo（§7）。
 
 ```text
 multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (CC BY 4.0, proposed), CITATION.cff,

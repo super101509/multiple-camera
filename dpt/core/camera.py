@@ -27,7 +27,14 @@ class PinholeCamera:
 
     @classmethod
     def from_fov(cls, width: int, height: int, hfov_deg: float, vfov_deg: float) -> PinholeCamera:
-        """Build intrinsics from image size and full fields of view (principal point centred)."""
+        """Build intrinsics from image size and full fields of view (synthetic cameras).
+
+        The principal point is ``(W / 2, H / 2)``: the centre of the image in the continuous
+        convention (pixel edges at integers). In the OpenCV pixel-centre convention used by
+        :meth:`in_image` the image centre is ``((W - 1) / 2, (H - 1) / 2)``, half a pixel up
+        and left of it; the offset is immaterial for synthetic data, where predictions and
+        detections share this model, and real intrinsics come from calibration.
+        """
         fx = 0.5 * width / np.tan(0.5 * np.deg2rad(hfov_deg))
         fy = 0.5 * height / np.tan(0.5 * np.deg2rad(vfov_deg))
         return cls(float(fx), float(fy), 0.5 * width, 0.5 * height, int(width), int(height))

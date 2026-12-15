@@ -1,0 +1,133 @@
+# Nominal wrist-camera mount: hand-eye X = T_E_W for an Intel RealSense D405 on the official
+# SO-101 wrist mount (part Wrist_Roll_D405_Holder, which replaces the wrist-roll follower part).
+#
+# EVERY NUMBER IN THIS FILE IS AN ESTIMATE (est.) taken from CAD files and vendor geometry; none
+# was measured on this robot. The X used for results comes from the joint bundle adjustment on
+# G0 days 5-7 (README section 5 "Calibration", section 9); this file only seeds that BA and gives
+# the nominal kinematics for the G0 simulator and the WP0.3 reach study. Vendor facts are marked
+# UNVERIFIED. Poses are 4x4 row-major float64 in metres; no Euler angles (README section 12).
+schema_version: 1
+name: so101_d405_official_wrist_mount
+status: nominal_estimate  # replaced by the measured X of the G0 day 5-7 BA
+units: m
+frames:
+  E: >-
+    gripper_frame_link of hardware/so101/so101_new_calib.urdf (ADR-032), a fixed child of
+    gripper_link (the link that carries the mount)
+  W: >-
+    D405 colour optical frame, OpenCV axes (x right, y down, z forward). The D405 colour image
+    comes from its left imager, so W sits at the left imager (UNVERIFIED; realsense-ros models
+    the depth-to-colour offset as zero)
+  holder: >-
+    part frame of Wrist_Roll_D405_Holder.stl / .step in metres (the files are in mm); it is the
+    frame of wrist_roll_follower_so101_v1.stl in the URDF (checked below)
+
+# X = T_E_W: maps points from W into E (README section 4). Est.
+T_E_W:
+  - [0.999999999996479, -1.326794897e-06, 2.298076172e-06, -0.016900200440466]
+  - [0.0, 0.866025403784439, 0.5, -0.070153022170301]
+  - [-2.653589793e-06, -0.49999999999824, 0.86602540378139, -0.075535565786267]
+  - [0.0, 0.0, 0.0, 1.0]
+
+# Informative only; code recomputes everything from T_E_W. The micro-radian terms come from the
+# rounded pi (3.14159) in the URDF's gripper_frame_joint.
+derived:
+  optical_centre_in_E_m: [-0.0169, -0.07015, -0.07554]
+  optical_axis_in_E: [0.0, 0.5, 0.866]  # W z axis
+  image_right_in_E: [1.0, 0.0, 0.0]  # W x axis
+  image_down_in_E: [0.0, 0.866, -0.5]  # W y axis
+  tilt_of_optical_axis_from_E_z_deg: 30.0  # tilted towards the gripper axis
+  note: >-
+    The camera sits about 76 mm behind the tool point along the approach axis (E z) and about
+    70 mm to its side; at a 0.15 m standoff the viewed point lies about 54 mm beyond E, close to
+    the E z axis, and the jaws appear at the bottom of the image.
+
+# Chain used to compute T_E_W = inv(T_gripper_link_E) @ T_gripper_link_holder @ T_holder_W, where
+# T_gripper_link_E is the origin of gripper_frame_joint in the pinned URDF.
+geometry:
+  T_gripper_link_holder:  # holder screwed to the wrist-roll horn; see method step 2
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, -1.0, 0.0, 0.0]
+    - [0.0, 0.0, -1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  T_holder_W:
+    - [-1.0, 0.0, 0.0, 0.009]
+    - [0.0, -0.866025403784439, -0.5, 0.070371143170301]
+    - [0.0, -0.5, 0.866025403784439, 0.0225917893678]
+    - [0.0, 0.0, 0.0, 1.0]
+  T_gripper_link_W:
+    - [-1.0, 0.0, 0.0, 0.009]
+    - [0.0, 0.866025403784439, 0.5, -0.070371143170301]
+    - [0.0, 0.5, -0.866025403784439, -0.0225917893678]
+    - [0.0, 0.0, 0.0, 1.0]
+  holder_camera_face:  # holder frame, mm (from the STEP B-rep)
+    m3_clearance_holes: 2 x r = 1.6 mm at x = +-10 mm, axis (0, -0.5, 0.866025)
+    hole_axis_point_mm: [10.0, 56.9711431703013, 45.8012701892228]
+    camera_face_plane: normal (0, -0.5, 0.866025) through (0, 84.3012701892235, 8.46410161513857)
+    plate_thickness_mm: 4.0
+    hole_pair_midpoint_on_camera_face_mm: [0.0, 79.97114317, 5.96410162]
+  d405_body:  # UNVERIFIED vendor geometry, camera body frame in mm (see provenance)
+    size_mm: [42.0, 42.0, 23.0]
+    m3_threaded_holes_on_back: x = +-10 mm, level with the imagers, about 5.5 mm deep
+    left_imager_from_hole_pair_midpoint_mm: >-
+      9.0 towards the camera's left (half of the 18 mm stereo baseline), 0.0 vertical,
+      19.2 forward (23.0 body depth - 0.1 glass inset - 3.7 depth origin behind the glass)
+
+method:
+  - >-
+    1. The holder STL shares the frame of wrist_roll_follower_so101_v1.stl (holder in mm,
+    follower in m): identical x range (-35.2 to 30.0 mm) and top (105.4 mm); 99 % of the
+    follower's surface samples in the fixed-jaw region (z 40-106 mm) lie within 0.3 mm of the
+    holder surface.
+  - >-
+    2. Placement on gripper_link: the four horn screw holes (+-4.95 mm square) and the horn
+    mating face of the holder are 0.95 mm lower in z and 0.22 mm off in y compared with the
+    follower part, so the holder is placed by its horn features (axis on the wrist-roll axis,
+    mating face at the gripper_link origin, rotation Rx(pi) as for the follower) instead of the
+    follower's URDF visual origin; the two placements differ by 0.97 mm in position and
+    0.0002 deg in rotation.
+  - >-
+    3. Camera face: the STEP holds a 4 mm plate whose forward face (normal (0, -0.5, 0.866),
+    pointing towards the jaw tips and the gripper axis) carries two M3 clearance holes 20 mm
+    apart; no holder material lies in the 42 x 42 x 23 mm camera volume in front of that face.
+  - >-
+    3b. The D405 back face rests on that face with its two M3 holes on the holder's holes, the
+    camera upright (camera up away from the gripper, USB-C on the camera's left side pointing
+    to holder +x), as in the vendor photo media/d405_mount.jpg.
+  - >-
+    4. W = the left imager: hole-pair midpoint + 9.0 mm along the camera's left (holder +x) +
+    19.2 mm along the optical axis; OpenCV axes x = -holder x, z = (0, -0.5, 0.866).
+
+validation: >-
+  Qualitative only. Rendering the holder's fixed jaw and the moving jaw from this W pose
+  reproduces the vendor's sample wrist image media/d405_mount_sample_observation.jpg: the edges
+  of the fixed jaw at the right of the image agree to within about 10 px (most rows 1-6 px) in
+  a 640 x 480 image, at an assumed 4:3 crop with a 73 deg horizontal field of view (that crop
+  and FOV are themselves assumptions). The 180-degree-rolled mounting or the right imager would
+  put the jaws at the top of the image or shift them by about 75 px. Not a calibration.
+
+uncertainty_est: >-
+  Not part of the prior error model (that is in the simulator configuration). Assembly
+  tolerances are guessed at about 0.5 mm and 0.5 deg (est.): screw play in the 3.2 mm
+  clearance holes, print tolerance of the holder and seating of the horn, plus the UNVERIFIED
+  position of the D405 left imager inside the body.
+
+provenance:
+  holder: >-
+    https://github.com/TheRobotStudio/SO-ARM100/tree/141aea7bcac2744d92998e30268c413202a56f96/Optional/Wrist_Cam_Mount_RealSense_D405
+    (Wrist_Roll_D405_Holder.step sha256 37377fc44f2601371b25b4e0108c769e1acb17d53aa6466e4577440c463cc993,
+    Wrist_Roll_D405_Holder.stl sha256 ab8a3c5cf151bf812a161a89fd79119f0152f4665421cf6bf4647346cd19917e;
+    Apache-2.0; not copied into this repository)
+  follower_part_and_urdf: >-
+    https://github.com/TheRobotStudio/SO-ARM100/tree/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101
+    (wrist_roll_follower_so101_v1.stl sha256 4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4;
+    so101_new_calib.urdf as pinned in hardware/so101/README.md)
+  d405_geometry: >-
+    UNVERIFIED vendor model: realsense-ros commit 87d98f71e3d8b09ca1c64d2f11fcfe9ed637761b,
+    realsense2_description/urdf/_d405.urdf.xacro (18 mm baseline, depth origin 3.7 mm behind
+    the glass, glass 0.1 mm behind the front plate, colour offset 0) and
+    realsense2_description/meshes/d405.stl (42 x 42 x 23 mm body, two 2.5 mm holes on the back
+    at +-10 mm); Apache-2.0; not copied into this repository
+  sample_image: >-
+    https://github.com/TheRobotStudio/SO-ARM100/blob/141aea7bcac2744d92998e30268c413202a56f96/media/d405_mount_sample_observation.jpg
+  derived_on: 2026-12-15

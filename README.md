@@ -4,7 +4,7 @@ English | [中文](README_zh.md)
 
 Keep a fixed camera's per-object identity ledger consistent with a moving wrist camera, using the arm's forward kinematics as a probabilistic prior and cell-tracking-style global data association, so the robot acts on the intended instance among look-alikes and knows when it is unsure.
 
-**Status:** design phase. No code, data, hardware build or results exist yet; everything below is planned. Independent project proposal, not affiliated with or endorsed by any institution. Indicative plan for a start in January 2027; every date shifts with the actual start.
+**Status:** design phase. The only things that exist are pre-hardware G0 code, tested on synthetic or fake data only (§12). No data, hardware build or results exist yet; everything else below is planned. Independent project proposal, not affiliated with or endorsed by any institution. Indicative plan for a start in January 2027; every date shifts with the actual start.
 
 | Item | Summary |
 |---|---|
@@ -157,7 +157,7 @@ Working assumptions, to be checked: fruit are quasi-static during an approach ex
 
 ## 4. System overview
 
-Planned design; no code exists yet.
+Planned design. Only the pre-hardware G0 code exists (§12), tested on synthetic or fake data only: SE(3) and camera helpers, the M2 projection prior, M5 stage 1, SO-101 kinematics, the joint BA, the capture layer, the sidecar recorder and the G0 simulator. Nothing has run on hardware.
 
 ```mermaid
 flowchart LR
@@ -909,7 +909,7 @@ All work packages are planned; none has started. Each task below is meant to bec
 
 ## 12. Repository layout and engineering conventions
 
-Nothing below exists yet. Recorded data never live in git: raw recordings go to a local `dpt-data/` root (§5) and releases to the Hugging Face Hub and Zenodo (§7).
+Mostly planned. Exists as of 2026-12-15, pre-hardware and tested on synthetic or fake data only: `pyproject.toml` and `uv.lock`; `CHANGELOG.md` and `DEVIATIONS.md`; `dpt/core/` (SE(3), camera, statistics, URDF forward kinematics); `dpt/prior/` (M2, first order); `dpt/assoc/` (M5 stage 1); `dpt/platform/` (SO-101 kinematics and reach study, joint BA, capture layer, sidecar recorder); `dpt/cli/` (`python -m dpt.cli.record`); `sim/g0/`; `tests/`; `hardware/so101/` (pinned URDF, nominal D405 mount) and `hardware/bom_g0.csv`; and `docs/gates/`, `docs/prereg/`, `docs/safety/`. There is no LICENSE, CI or `.github/` yet. Recorded data never live in git: raw recordings go to a local `dpt-data/` root (§5) and releases to the Hugging Face Hub and Zenodo (§7).
 
 ```text
 multiple-camera/   README.md, LICENSE (Apache-2.0, proposed), LICENSE-DATA.md (CC BY 4.0, proposed), CITATION.cff,

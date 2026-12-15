@@ -45,6 +45,16 @@ def vee(W: ArrayLike) -> F64:
     )
 
 
+def _one_minus_cos_over_sq(a: F64) -> F64:
+    """``(1 - cos a) / a^2`` in the half-angle form ``2 sin^2(a / 2) / a^2``.
+
+    The direct form loses about ``eps / a^2`` to cancellation (relative ``2e-8`` just above
+    the ``1e-4`` series switch); the half-angle form is accurate to rounding everywhere.
+    """
+    s = np.sin(0.5 * a)
+    return 2.0 * s * s / (a * a)
+
+
 def exp_so3(theta: ArrayLike) -> F64:
     """Rotation matrix ``Exp(theta)`` (Rodrigues), stable for small angles."""
     theta = _f64(theta)
@@ -54,7 +64,7 @@ def exp_so3(theta: ArrayLike) -> F64:
     small = angle < 1e-4
     safe = np.where(small, 1.0, angle)
     a = np.where(small, 1.0 - angle**2 / 6.0, np.sin(safe) / safe)
-    b = np.where(small, 0.5 - angle**2 / 24.0, (1.0 - np.cos(safe)) / safe**2)
+    b = np.where(small, 0.5 - angle**2 / 24.0, _one_minus_cos_over_sq(safe))
     return np.eye(3) + a * K + b * K2
 
 
@@ -134,7 +144,7 @@ def left_jacobian_so3(theta: ArrayLike) -> F64:
     K = skew(theta)
     small = angle < 1e-4
     safe = np.where(small, 1.0, angle)
-    a = np.where(small, 0.5 - angle**2 / 24.0, (1.0 - np.cos(safe)) / safe**2)
+    a = np.where(small, 0.5 - angle**2 / 24.0, _one_minus_cos_over_sq(safe))
     b = np.where(small, 1.0 / 6.0 - angle**2 / 120.0, (safe - np.sin(safe)) / safe**3)
     return np.eye(3) + a * K + b * (K @ K)
 
@@ -218,9 +228,28 @@ def perturb_right(T: ArrayLike, xi: ArrayLike) -> F64:
 
 
 def sample_twists(cov: ArrayLike, n: int, rng: np.random.Generator) -> F64:
-    """Draw ``n`` zero-mean Gaussian twists with 6x6 covariance ``cov``."""
+    """Draw ``n`` zero-mean Gaussian twists, ``(n, d)``, with ``d x d`` covariance ``cov``.
+
+    ``cov`` must be symmetric positive semi-definite. The square-root factor comes from an
+    eigendecomposition, so singular covariances are valid: a zero-variance axis, the all-zero
+    covariance of a zero-noise run (README section 9 sanity tests) or a rank-deficient FK
+    covariance (README section 5, "FK chain error"). Eigenvalues down to ``-1e-9`` times the
+    largest one are treated as round-off and clipped to 0; a clearly indefinite or
+    non-symmetric ``cov`` raises ``ValueError``.
+    """
     cov = _f64(cov)
-    return rng.multivariate_normal(np.zeros(cov.shape[-1]), cov, size=n, method="cholesky")
+    if cov.ndim != 2 or cov.shape[0] != cov.shape[1]:
+        raise ValueError(f"cov must be a square matrix, got shape {cov.shape}")
+    if not np.all(np.isfinite(cov)):
+        raise ValueError("cov must be finite")
+    scale = float(np.abs(cov).max(initial=0.0))
+    if not np.allclose(cov, cov.T, rtol=0.0, atol=1e-9 * scale):
+        raise ValueError("cov must be symmetric")
+    lam, V = np.linalg.eigh(0.5 * (cov + cov.T))
+    if lam.size and lam.min() < -1e-9 * float(np.abs(lam).max()):
+        raise ValueError(f"cov is not positive semi-definite (min eigenvalue {lam.min():.3g})")
+    L = V * np.sqrt(np.clip(lam, 0.0, None))  # L @ L.T == cov
+    return rng.standard_normal((n, cov.shape[0])) @ L.T
 
 
 def rotation_angle(R: ArrayLike) -> F64:

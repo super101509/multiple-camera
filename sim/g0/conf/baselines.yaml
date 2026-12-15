@@ -1,0 +1,31 @@
+# G0 baselines B3, B5 and B5p (README sections 8 and 9; sim/g0/SPEC.md "Baselines, scoring
+# and outputs"). Read by `python -m sim.g0.run` (--baselines-conf). Every value is a
+# simulator choice (est.) unless it cites the README; tests/sim/test_baselines.py checks that
+# this file equals the code defaults in sim/g0/baselines.py. Freeze with the prereg/g0 tag.
+
+b3:
+  iou_min: 0.3          # IoU threshold of SORT (Bewley et al. 2016) (est. choice)
+  max_coast: 5          # frames a track may go unmatched (README M3 coasting limit)
+  tracker: multi        # SORT-style IoU tracker over every detection (est. choice)
+  lock_radius_px: null  # no gate at the lock frame (README names none)
+  reacquire: false      # README section 9: B3 "holds it by 2D IoU tracking"
+
+b5:
+  # sigma_iso tuning grid (px): 2^(k/2), k = 2..16, i.e. 2 to 256 px in steps of sqrt(2);
+  # 15 configurations, within README section 8's budget of <= 50 (est.)
+  sigma_grid_px: [2.0, 2.8284271247461903, 4.0, 5.656854249492381, 8.0, 11.313708498984761,
+                  16.0, 22.627416997969522, 32.0, 45.254833995939045, 64.0, 90.50966799187809,
+                  128.0, 181.01933598375618, 256.0]
+  depth_ref_m: 0.15     # 3D gate isotropic at the README section 9 standoff of 0.15 m
+  mr_tolerance: 0.01    # tuning guard: MR within 1 point of the grid's lowest MR (est.)
+
+b5p:
+  carry: true           # carry the common correction across frames (README M5)
+  n_iter: 3             # assignment / GLS iterations (README M5: 2-3)
+  floor_px: 1.0         # detection std floor, active only in the zero-noise sanity case (est.)
+  floor_z_m: 0.001      # depth-row std floor, active only in the zero-noise sanity case (est.)
+
+assoc:                  # stage-1 inputs shared by B5 and B5p (README M5)
+  lambda_clut: 2.456761006289308e-06  # 1 / (848 x 480) px^-2: one clutter detection per frame (est.)
+  p_detect: 0.9         # p_vis * P_D for every ledger entry (est.)
+  alpha: 0.003          # gate level, gamma_m = chi2_m(1 - alpha) (README M2)
