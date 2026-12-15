@@ -17,7 +17,10 @@ points and optical safety). Runbook: [docs/gates/G0_runbook.md](../gates/G0_runb
 
 **How to use.** Fill in one copy per sign-off. Tick every item, or mark it n/a with a reason. Any
 unticked item blocks powered motion unless the owner records a written decision in the sign-off
-(section L). Keep filled copies and the safety log in `docs/safety/` with dated file names. The
+(section L). No such decision replaces the two G0 rules of README §17 (sections G and H): new
+motions are dry-run kinematically on the pinned URDF, and scripted motion waits for the heartbeat
+watchdog; until it exists the arm moves only by teleoperation with the leader arm, with the e-stop
+manned. Keep filled copies and the safety log in `docs/safety/` with dated file names. The
 repository is public until its owner makes it private: write roles or pseudonymous IDs, never names.
 
 ## Status of the README §17 controls at G0
@@ -28,8 +31,10 @@ repository is public until its owner makes it private: write roles or pseudonymo
 | Speed ≤ 0.3 m/s; ≤ 0.1 m/s within 0.1 m of the plant; ≤ 0.05 m/s for the first runs of any new trajectory family | planned in the arm controller; during teleoperation the operator keeps them |
 | Joint limits: URDF limits minus 5 deg; `wrist_roll` limited by the cable routing | limits and the margin check exist in `dpt.platform.so101` (`within_limits(q, margin)`, `clip`); enforcement on the arm planned |
 | Joint steps of about 2 deg per tick; end-effector steps ≤ 6 mm per 20 ms tick; keep-out boxes | planned (LeRobot's follower default applies no clip; its default end-effector step is 0.05 m) |
-| Stop on a missed `core` or `controller` heartbeat > 200 ms; no goals after a servo-bus timeout > 100 ms | planned |
-| MuJoCo dry run of every new motion with the official SO-101 model | planned (WP1.10); G0 substitute in section G |
+| Stop on a missed `core` or `controller` heartbeat > 200 ms; no goals after a servo-bus timeout > 100 ms | planned; scripted motion waits for it (section H) |
+| MuJoCo dry run of every new motion with the official SO-101 model | planned (WP1.10); at G0 the dry run is kinematic (next row) |
+| G0 (M0.8 lite): kinematic dry run of the planned joint trajectory on the pinned URDF against the joint limits, keep-out boxes and minimum height | FK and the limit check exist (`dpt.platform.so101`); `dpt.platform.reach.plan_approach` checks joint limits and a 0.02 m height floor (est.) along approach paths; the keep-out-box check and a minimum-height check over whole trajectories are planned (section G) |
+| G0 (M0.8 lite): until the watchdog exists, motion only by teleoperation with the leader arm, with the e-stop manned | procedure (section H) |
 | Plant removed and two people present, one at the e-stop, for the first hardware runs | procedure |
 | Taped robot zone of about 1 m radius, nobody inside during autonomous runs | procedure |
 | Soft, clear drop zone | procedure |
@@ -115,8 +120,9 @@ repository is public until its owner makes it private: write roles or pseudonymo
 - [ ] ≤ 0.3 m/s everywhere; ≤ 0.1 m/s within 0.1 m of the plant (layout); ≤ 0.05 m/s for the first
       runs of every new trajectory family (calibration poses, latency excitation, envelope runs,
       approaches).
-- [ ] Scripted motion: the controller enforces the limits (planned), and the planned trajectory is
-      checked before execution (`ApproachPlan.peak_qdot`; end-effector speed from FK).
+- [ ] Scripted motion (only once section H is ticked): the controller enforces the limits (planned),
+      and the planned trajectory is checked before execution (`ApproachPlan.peak_qdot`; end-effector
+      speed from FK).
 - [ ] Teleoperation: the operator moves the leader slowly; the second person watches the speed.
 
 ## G. Workspace and keep-out (README §17)
@@ -125,20 +131,24 @@ repository is public until its owner makes it private: write roles or pseudonymo
 - [ ] End-effector bounds: a box around the plant region below the G line of sight; keep-out boxes
       around G, V1 and the laptop; a minimum height above the table (the reach code uses 0.02 m,
       est.).
-- [ ] New motions are dry-run first. README §17 asks for a MuJoCo dry run with the official SO-101
-      model; that harness is planned (WP1.10). Until it exists, the G0 substitute needs a written
-      owner decision in the sign-off: a kinematic dry run of the planned joint trajectory with
-      `dpt.platform.so101` (FK against the limits minus 5 deg, the keep-out boxes and the minimum
-      height), then a hardware run with the layout removed, two people present and ≤ 0.05 m/s.
+- [ ] New motions are dry-run first. README §17: at G0 (M0.8 lite), before the MuJoCo harness
+      exists (WP1.10), the dry run is kinematic: the planned joint trajectory is checked on the
+      pinned URDF against the same joint limits (minus 5 deg), keep-out boxes and minimum height.
+      Exists: FK and the limit check (`dpt.platform.so101`: `fk`, `within_limits`);
+      `dpt.platform.reach.plan_approach` checks joint limits and a 0.02 m height floor (est.) along
+      approach paths. Planned, needed before the first scripted motion: the keep-out-box check and
+      a minimum-height check over the whole trajectory. Then a hardware run with the layout
+      removed, two people present and ≤ 0.05 m/s.
 - [ ] Workspace clear of loose objects and tools.
 
 ## H. Watchdog and software stops (README §17)
 
 - [ ] The controller stops on a missed `core` or `controller` heartbeat > 200 ms and sends no goals
       after a servo-bus timeout > 100 ms. Status: planned. Scripted motion does not start before
-      this item is ticked, unless the owner records a written decision in the sign-off.
-- [ ] Teleoperation does not pass through our controller; its only stop is the e-stop. If
-      teleoperation is allowed before the watchdog exists, the owner records that decision.
+      this item is ticked (README §17); no owner decision replaces it.
+- [ ] Until then the arm moves only by teleoperation with the leader arm, with the e-stop manned
+      (README §17). Teleoperation does not pass through our controller; its only stop is the
+      e-stop.
 
 ## I. Optical and other hazards (README §17)
 
@@ -173,7 +183,7 @@ follow-up; roles only) and review it at the next weekly meeting (README §17).
 - [ ] Workspace clear; nobody in the robot zone; padding in place.
 - [ ] Limits loaded: joint limits minus 5 deg, the `wrist_roll` cable range, keep-out boxes, speed
       limits.
-- [ ] Watchdog alive (once it exists).
+- [ ] Watchdog alive (once it exists; before that, teleoperation only).
 
 ## L. Sign-off
 
@@ -184,5 +194,6 @@ follow-up; roles only) and review it at the next weekly meeting (README §17).
 | Operator (role or pseudonymous ID) | |
 | Second person (role or pseudonymous ID) | |
 | Items marked n/a, with reasons | |
-| Owner decisions on missing controls (sections G and H) | |
+| Owner decisions on other unticked items (not sections G and H) | |
+| Motion allowed: teleoperation only, or also scripted (section H ticked) | |
 | Powered motion allowed (yes or no) | |

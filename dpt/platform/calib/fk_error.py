@@ -1,16 +1,18 @@
-"""FK chain residuals and the tier-0 FK covariance (README section 5, M0.5; ADR-029, ADR-063).
+"""FK chain residuals and the tier-0 FK covariance (README section 5, M0.5; ADR-029, ADR-063,
+ADR-071).
 
 README section 5, "FK chain error and the Lite 6 trigger": the measured wrist pose is
 ``T_G_W,i = Y fk(q_i) X Exp(eps_i)``, i.e.
 ``eps_i = Log((Y fk(q_i) X)^-1 T_G_W_measured,i)`` (right perturbation, twist in W), with the
 wrist pose measured inside-out (anchor board seen by W and G) or outside-in (flag seen by G).
-Where the FK tier parameters are not fitted jointly in the BA, the tier-0 estimate is
+Where the FK tier parameters are not fitted jointly in the BA, the tier-0 estimate is (README
+section 5 with the centred Y term of ADR-071)
 
-    Sigma_FK = Cov(eps) - mean_i(Ad_i Sigma_Y Ad_i^T) - Sigma_meas,
+    Sigma_FK = Cov(eps) - 1/(n-1) sum_i (Ad_i - Ad_bar) Sigma_Y (Ad_i - Ad_bar)^T - Sigma_meas,
 
-with ``Ad_i`` mapping a Y perturbation into W at pose i and ``Sigma_meas`` propagated from the
-PnP covariances, "checked to be positive semi-definite"; the mean of eps belongs to the tier-1
-offsets, not to ``Sigma_FK``.
+with ``Ad_i`` mapping a Y perturbation into W at pose i, ``Ad_bar`` their mean over the n
+poses and ``Sigma_meas`` propagated from the PnP covariances, "checked to be positive
+semi-definite"; the mean of eps belongs to the tier-1 offsets, not to ``Sigma_FK``.
 
 Derivations used here (right perturbations, README section 4):
 
@@ -27,11 +29,15 @@ Derivations used here (right perturbations, README section 4):
   ``Sigma_meas,j = Ad(T_W_flag) Sigma_c,j Ad(T_W_flag)^T`` with ``T_W_flag = X^-1 T_E_flag``
   (this measurement depends on the calibrated X and flag pose, but not on FK).
 
-The README subtracts the uncentred mean ``mean_i(Ad_i Sigma_Y Ad_i^T)``. Within one session the
-Y error is a single draw, so its expected contribution to the sample covariance of eps is the
-centred ``1/(n-1) sum_i (Ad_i - Ad_bar) Sigma_Y (Ad_i - Ad_bar)^T``; the README form subtracts
-more (the part ``Ad_bar Sigma_Y Ad_bar^T`` goes into the mean of eps). ``y_term="mean"`` (the
-default) follows the README; ``y_term="centred"`` gives the exact expectation.
+Shared terms (``y_term``). Within one session the Y error is a single draw ``xi_Y``: its
+constant part ``Ad_bar xi_Y`` moves the mean of eps, and only the centred part
+``(Ad_i - Ad_bar) xi_Y`` enters the sample covariance, whose expectation it raises by exactly
+the centred term above. ``y_term="centred"`` (the default) subtracts that term, the form
+README section 5 gives since ADR-071. ``y_term="mean"`` subtracts the former README form
+``mean_i(Ad_i Sigma_Y Ad_i^T) = Ad_bar Sigma_Y Ad_bar^T + (n-1)/n * (centred term)``, kept for
+comparison: it removes about ``Ad_bar Sigma_Y Ad_bar^T`` too much, so ``Sigma_FK`` comes out
+too small. The static-anchor PnP error ``a`` of the inside-out method, also one draw shared by
+all poses, is subtracted with the same rule (README: "treated the same way in Sigma_meas").
 """
 
 from __future__ import annotations
@@ -85,9 +91,9 @@ class WristPoseMeasurements:
 
     ``Sigma_meas`` is the part of the measurement error that is independent between poses;
     an error shared by all poses (inside-out: the one static ``T_G_anchor``) enters pose ``i``
-    as ``Ad_common[i] a`` with ``a ~ N(0, Sigma_common)`` and is treated like the Y term of
-    :func:`fk_tier0` (README section 5 counts it in ``Sigma_meas``; with ``y_term="mean"`` the
-    two treatments agree).
+    as ``Ad_common[i] a`` with ``a ~ N(0, Sigma_common)`` and is subtracted like the Y term of
+    :func:`fk_tier0`, centred by default (README section 5 counts it in ``Sigma_meas`` and,
+    since ADR-071, treats it the same way as the Y term).
     """
 
     method: str
@@ -201,6 +207,11 @@ def outside_in_wrist_poses(
 class FKTier0:
     """Tier-0 FK covariance (6 x 6, right perturbation of ``T_G_W`` in W; m and rad).
 
+    ``Sigma_FK = cov_eps - y_term - meas_term``: ``y_term`` is the subtracted Y term and
+    ``meas_term`` the mean independent measurement covariance plus the shared measurement
+    term, both built with the rule named by ``y_term_mode`` ("centred", the README section 5
+    form since ADR-071, or "mean", the former README form; see the module docstring).
+
     ``Sigma_FK`` is the raw difference and may be indefinite. Two PSD checks (README section 5:
     "checked to be positive semi-definite"):
 
@@ -225,7 +236,7 @@ class FKTier0:
     psd: bool
     psd_strict: bool
     Sigma_FK_psd: F64 = field(repr=False)
-    y_term_mode: str = "mean"
+    y_term_mode: str = "centred"
 
 
 def fk_tier0(
@@ -234,16 +245,23 @@ def fk_tier0(
     Sigma_Y: ArrayLike,
     Sigma_meas: ArrayLike,
     *,
-    y_term: str = "mean",
+    y_term: str = "centred",
     rel_tol: float = 1e-9,
     psd_z: float = 2.0,
     Ad_common: ArrayLike | None = None,
     Sigma_common: ArrayLike | None = None,
 ) -> FKTier0:
-    """``Sigma_FK = Cov(eps) - Y term - mean_i(Sigma_meas,i)`` with PSD checks (README
-    section 5; ``y_term`` "mean" as in the README or "centred", see the module docstring;
-    ``psd_z`` (est.) sets the sampling tolerance of :attr:`FKTier0.psd`). A measurement error
-    shared by all poses (``Ad_common``, ``Sigma_common``) is subtracted like the Y term."""
+    """``Sigma_FK = Cov(eps) - Y term - mean_i(Sigma_meas,i) - shared term`` with PSD checks
+    (README section 5, "FK chain error"; ADR-071).
+
+    ``y_term="centred"`` (default) subtracts ``1/(n-1) sum_i (Ad_i - Ad_bar) Sigma_Y
+    (Ad_i - Ad_bar)^T``, the form README section 5 gives since ADR-071 and the exact
+    expectation of the Y error's contribution to ``Cov(eps)``; ``y_term="mean"`` subtracts
+    ``mean_i(Ad_i Sigma_Y Ad_i^T)``, the former README form kept for comparison, which biases
+    ``Sigma_FK`` low (see the module docstring). A measurement error shared by all poses
+    (``Ad_common``, ``Sigma_common``) is subtracted with the same rule. ``psd_z`` (est.) sets
+    the sampling tolerance of :attr:`FKTier0.psd`. Raises ``ValueError`` for fewer than two
+    residuals, mismatched shapes or an unknown ``y_term``."""
     eps = np.asarray(eps, dtype=np.float64).reshape(-1, 6)
     Ad = np.asarray(Ad_Y, dtype=np.float64).reshape(-1, 6, 6)
     S_Y = np.asarray(Sigma_Y, dtype=np.float64)
@@ -273,9 +291,10 @@ def fk_tier0(
 
 
 def _shared_term(Ad: F64, S: F64, mode: str) -> F64:
-    """Contribution of one error shared by all poses, ``Ad_i a``, to ``Cov(eps)``: the README
-    form ``mean_i Ad_i S Ad_i^T`` or its expectation ``sum_i D_i S D_i^T / (n - 1)`` with
-    ``D_i = Ad_i - mean(Ad)`` (``mode`` "mean" or "centred")."""
+    """Contribution of one error shared by all poses, ``Ad_i a``, to ``Cov(eps)``: its
+    expectation ``sum_i D_i S D_i^T / (n - 1)`` with ``D_i = Ad_i - mean(Ad)`` (``mode``
+    "centred", README section 5 since ADR-071) or the former README form
+    ``mean_i Ad_i S Ad_i^T`` (``mode`` "mean")."""
     if mode == "mean":
         return np.mean(Ad @ S @ np.swapaxes(Ad, 1, 2), axis=0)
     D = Ad - Ad.mean(axis=0)
@@ -291,10 +310,11 @@ def fk_tier0_from_measurements(
     Sigma_Y: ArrayLike,
     delta_q: ArrayLike | None = None,
     *,
-    y_term: str = "mean",
+    y_term: str = "centred",
 ) -> tuple[FKTier0, F64]:
-    """Residuals of measured wrist poses against the chain and the tier-0 estimate;
-    returns ``(FKTier0, eps)``."""
+    """Residuals of measured wrist poses against the chain and the tier-0 estimate
+    (:func:`fk_tier0`; ``y_term`` "centred" by default, README section 5 since ADR-071, or
+    "mean", the former README form); returns ``(FKTier0, eps)``."""
     q = data.q[meas.pose]
     eps = fk_residuals(robot, q, meas.T_G_W, X, Y, delta_q)
     Ad = y_adjoints(robot, q, X, delta_q)

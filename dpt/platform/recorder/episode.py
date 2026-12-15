@@ -11,10 +11,10 @@ One folder per episode under the sidecar root (``dpt-data/sidecar/episode-000000
     color_global/ color_wrist/   8-bit RGB PNG (see below)
     events.parquet          target events and other time windows
 
-Colour PNGs are an addition to the README's sidecar list: the README keeps colour in the
-LeRobot copy (MP4), which is built only in WP1, so a sidecar-only G0 recording would otherwise
-lose its images; ``store_color=False`` turns them off. The LeRobot copy and ``sequences.csv``
-are out of scope here (WP1).
+Colour PNGs are among the sidecars of README section 5 ("Recording format": colour frames as
+lossless PNG); whether G colour is kept at full resolution is decided on G0 day 5 from the
+measured encode rate. ``store_color=False`` (``--no-color`` in :mod:`dpt.cli.record`) turns
+them off. The LeRobot copy (MP4) and ``sequences.csv`` are out of scope here (WP1).
 
 The writer works in ``episode-NNNNNN.partial/`` and renames it after the manifest is written,
 so an interrupted recording is never mistaken for a complete one. :meth:`EpisodeWriter.close`

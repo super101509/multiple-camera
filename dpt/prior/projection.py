@@ -35,8 +35,8 @@ shape ``(..., N, 3)`` etc., and leading dimensions broadcast. Robot-specific cod
 
 First order only: README M2 switches to the unscented transform when
 ``eta = sigma_z / z_hat > 0.1`` or near the image border (ADR-037, test M2-A5); that switch
-is not implemented here (planned). :mod:`dpt.prior.montecarlo` gives the Monte Carlo
-reference.
+is not implemented here (planned, WP2.8), so B5p and ``W*_prop`` are first order at G0
+(README section 9, ADR-070). :mod:`dpt.prior.montecarlo` gives the Monte Carlo reference.
 """
 
 from __future__ import annotations
@@ -120,7 +120,12 @@ class Projection:
 
     @property
     def S_indep(self) -> F64:
-        """Entry-specific, independent part ``J_mu Sigma_i J_mu^T`` + depth-row terms (no R)."""
+        """Entry-specific, independent part ``J_mu Sigma_i J_mu^T`` + depth-row terms (no R).
+
+        Plus the detection noise ``R_k``, this is ``E_k``: M5's common-correction GLS weights a
+        matched pair by ``E_k^-1`` (README M5, ADR-071;
+        :func:`dpt.assoc.per_frame.gls_common_correction`).
+        """
         return self.S_ledger + self.S_extra
 
     @property

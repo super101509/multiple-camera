@@ -14,8 +14,12 @@ is [docs/prereg/g0_draft.md](docs/prereg/g0_draft.md). Entries start once `prere
 
 - After `prereg/g0` (g0_draft §13): any change to a frozen item, to `sim/g0/SPEC.md`, to the
   simulator configuration (it changes `SimConfig.generation_hash()`) or to the hashed code (it
-  changes `python -m sim.g0.run --code-hash`; that hash covers `dpt/**/*.py`, so bring-up fixes
-  count unless the scope is narrowed before the tag).
+  changes `python -m sim.g0.run --code-hash`). That hash covers the simulator's import closure
+  in the repository and the data files it reads (ADR-070 D11; `CODE_GLOBS` in
+  `sim/g0/run.py`), so a fix inside that closure counts, while bring-up fixes in calibration,
+  capture, recorder or CLI code do not.
+- A measured-error file (`measured_errors.json`, ADR-070 D12) built by a procedure other than
+  the pre-registered one (g0_draft §6.2 and the real-data defaults of §10.2 item 3 as accepted).
 - Real-data choices that differ from the pre-registered ones: replay or NIS settings, an exclusion
   for a reason that was not pre-registered, a tail model other than Student-t with 4 degrees of
   freedom, an inflation that departs from the rule (runbook:

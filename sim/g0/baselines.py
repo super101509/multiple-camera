@@ -35,12 +35,20 @@ ID, or -1; :mod:`sim.g0.scoring` turns that into ``g_e``, WTR, MR and HS@1.
   :func:`dpt.assoc.b5_config` over every ledger entry: ``S = sigma_iso^2 I`` px, gate
   ``gamma_2`` (``gamma_3`` with a valid wrist depth), dustbins. The depth std of the 3D
   gate makes the covariance isotropic in 3D at the 0.15 m standoff (README section 9):
-  ``sigma_z = sigma_iso * 0.15 m / f_W``. ``sigma_iso`` is tuned per cell and wrist on
-  held-out episodes (purpose ``tune``, separate random streams) over a log grid (15 values,
-  2 to 256 px in steps of sqrt 2; within README's budget of <= 50 configurations): lowest
-  WTR among the values whose MR is within ``mr_tolerance`` (1 point, est.) of the grid's
-  lowest MR, then lowest MR, then the smallest sigma. The MR guard is needed because
-  "lowest WTR" alone is minimised by a tiny gate that never attaches (WTR -> 0, MR -> 1).
+  ``sigma_z = sigma_iso * 0.15 m / f_W``. ``sigma_iso`` is tuned on held-out episodes
+  (purpose ``tune``, separate random streams) over a log grid (15 values, 2 to 256 px in
+  steps of sqrt 2; within README's budget of <= 50 configurations; ADR-070 D4): lowest WTR
+  among the values whose MR is within ``mr_tolerance`` (1 point, est.) of the grid's lowest
+  MR, then lowest MR, then the smallest sigma. The MR guard is needed because "lowest WTR"
+  alone is minimised by a tiny gate that never attaches (WTR -> 0, MR -> 1). **Scope**
+  (ADR-070 D3): one ``sigma_iso`` per (variant, ``sigma_z^G`` level, speed, wrist sensor),
+  chosen by that criterion on the tuning counts summed over the variant's rho levels
+  (:func:`pool_tuning_counts`, :func:`tune_b5_pooled`; the counts are additive, so the
+  pooled rates are the rates over all pooled episodes). A deployed B5 knows the G distance
+  and its speed but not the local twin spacing; per-cell tuning made B5 optimistic and
+  biased ``W*`` toward NO-GO. The per-cell ("oracle-rho") choice is still computed from the
+  same counts and reported as the diagnostic line :data:`B5_CELL`, which never enters
+  ``W*``, the decision, the robust flag or the override.
 * **B5p** (README section 8: "per-frame matching with our costs: propagated S_ij, common
   correction, chi2-gated Hungarian with dustbins", "M5 stage 1 alone (window, births, gaps
   and deaths off)"): :func:`dpt.assoc.stage1` with :func:`dpt.assoc.b5p_config` on the M2
@@ -63,6 +71,7 @@ are at least 2 px and about 1.8 mm).
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
@@ -82,6 +91,11 @@ I64 = NDArray[np.int64]
 B = NDArray[np.bool_]
 
 METHODS: tuple[str, ...] = ("B3", "B5", "B5p")
+#: Diagnostic secondary line (ADR-070 D3): B5 evaluated with the per-cell ("oracle-rho")
+#: ``sigma_iso`` chosen from the cell's own tuning counts. Reported next to B5, never a
+#: member of :data:`METHODS`: it never enters ``W*``, the decision, the robust flag, the
+#: override or the ``W*_prop`` cap.
+B5_CELL = "B5_cell"
 #: Entries whose predicted centre is nearer than this to the W camera plane are not used.
 _Z_NEAR = 0.01  # m (the simulator's rendering limit, sim.g0.config.WorldConfig.z_near)
 
@@ -462,26 +476,50 @@ def run_b5(
     with_depth: bool | None = None,
 ) -> I64:
     """B5 with a given ``sigma_iso`` on a batch; ``(F,)`` committed column (-1 = none)."""
+    return run_b5_sigmas(batch, (sigma_px,), cfg, with_depth=with_depth)[0]
+
+
+def run_b5_sigmas(
+    batch: EpisodeBatch,
+    sigmas_px: tuple[float, ...] | list[float],
+    cfg: B5Config | None = None,
+    *,
+    with_depth: bool | None = None,
+) -> list[I64]:
+    """B5 on a batch for several ``sigma_iso`` values, one ``(F,)`` committed column each.
+
+    The runner evaluates a cell at the pooled ``sigma_iso`` of every variant that contains
+    it and at the per-cell diagnostic value (ADR-070 D3); the entries and detections are
+    built once and shared by the values.
+    """
     cfg = B5Config() if cfg is None else cfg
     wd = _with_depth(batch, with_depth)
     ent = isotropic_entries(batch, with_depth=wd, p_detect=cfg.assoc.p_detect)
     dets = batch.detection_batch(with_depth=wd)
-    return b5_columns(
-        ent,
-        dets,
-        sigma_px,
-        fx=batch.cam_W.fx,
-        cfg=cfg,
-        depth_range_m=batch.config.detection.w_depth_range,
-    )
+    return [
+        b5_columns(
+            ent,
+            dets,
+            s,
+            fx=batch.cam_W.fx,
+            cfg=cfg,
+            depth_range_m=batch.config.detection.w_depth_range,
+        )
+        for s in sigmas_px
+    ]
 
 
 @dataclass(frozen=True)
 class B5Tuning:
-    """Result of the B5 tuning on held-out episodes (README section 9).
+    """Result of the B5 tuning on held-out episodes (README section 9; ADR-070 D3, D4).
+
+    The same type holds a per-cell tuning (one cell's counts; the :data:`B5_CELL`
+    diagnostic) and a pooled one (counts summed over a group's rho levels, the value B5
+    uses; :func:`tune_b5_pooled`).
 
     Attributes:
-        sigma_grid_px: the grid; wrong, miss: counts per grid value; n: tuning episodes.
+        sigma_grid_px: the grid; wrong, miss: counts per grid value; n: tuning episodes
+            (summed over the pooled cells for a pooled tuning).
         index: chosen grid index; sigma_px: the chosen ``sigma_iso``.
         mr_tolerance: the MR guard used.
     """
@@ -518,8 +556,10 @@ class B5Tuning:
 def select_sigma(
     wrong: ArrayLike, miss: ArrayLike, n: int, sigma_grid_px: ArrayLike, mr_tolerance: float
 ) -> int:
-    """Index of the chosen ``sigma_iso``: lowest WTR among the grid values whose MR is within
-    ``mr_tolerance`` of the lowest MR on the grid, then lowest MR, then the smallest sigma."""
+    """Index of the chosen ``sigma_iso`` (ADR-070 D4): lowest WTR among the grid values whose
+    MR is within ``mr_tolerance`` of the lowest MR on the grid, then lowest MR, then the
+    smallest sigma. With pooled counts (:func:`pool_tuning_counts`) every rate is a pooled
+    rate (ADR-070 D3)."""
     w = np.asarray(wrong, dtype=np.int64)
     m = np.asarray(miss, dtype=np.int64)
     s = np.asarray(sigma_grid_px, dtype=np.float64)
@@ -573,6 +613,45 @@ def tune_b5_from_counts(
         index=i,
         mr_tolerance=cfg.mr_tolerance,
     )
+
+
+def pool_tuning_counts(parts: Iterable[tuple[ArrayLike, ArrayLike, int]]) -> tuple[I64, I64, int]:
+    """Sum B5 tuning counts ``(wrong, miss, n)`` over cells (ADR-070 D3, pooled over rho).
+
+    The counts are additive: pooling the chunks of one cell gives that cell's counts, and
+    pooling cells gives counts whose WTR and MR are the rates over every pooled tuning
+    episode. Every part must hold one count per grid value.
+    """
+    wrong: I64 | None = None
+    miss: I64 | None = None
+    n = 0
+    for w_part, m_part, n_part in parts:
+        w = np.asarray(w_part, dtype=np.int64)
+        m = np.asarray(m_part, dtype=np.int64)
+        if w.ndim != 1 or w.shape != m.shape:
+            raise ValueError("wrong and miss must be 1-d and aligned")
+        if int(n_part) < 0 or (w < 0).any() or (m < 0).any():
+            raise ValueError("tuning counts must be non-negative")
+        if wrong is None or miss is None:
+            wrong, miss = w.copy(), m.copy()
+        elif w.shape != wrong.shape:
+            raise ValueError("every part needs one count per grid value")
+        else:
+            wrong += w
+            miss += m
+        n += int(n_part)
+    if wrong is None or miss is None:
+        raise ValueError("need at least one part to pool")
+    return wrong, miss, n
+
+
+def tune_b5_pooled(
+    parts: Iterable[tuple[ArrayLike, ArrayLike, int]], cfg: B5Config | None = None
+) -> B5Tuning:
+    """B5 tuning of one (variant, ``sigma_z^G``, speed, wrist) group (ADR-070 D3): the D4
+    criterion (:func:`select_sigma`) applied to the counts pooled over the group's cells."""
+    wrong, miss, n = pool_tuning_counts(parts)
+    return tune_b5_from_counts(wrong, miss, n, cfg)
 
 
 def tune_b5(

@@ -10,12 +10,21 @@ The variants themselves (levels, error scale, distribution, wrist) are defined i
 
 * :class:`VariantPlan`: the variant's configuration hash and its cells (with the wrist
   sensor), over which ``WTR_R`` is the unweighted mean (README section 9 formula with the
-  variant's levels);
+  variant's levels), and its B5 tuning groups (:meth:`VariantPlan.b5_groups`);
 * :class:`Unit`: a distinct (configuration, generation cell) pair with the wrist sensors to
   evaluate on it. Variants that share a configuration and cell share episodes: the RGB-only
   variant reuses the base episodes (paired, README section 9 "RGB-only as a separate map
   and robustness variant"), and the rho 1.0-1.5 and range variants reuse the base cells
   they contain (:func:`sim.g0.config.unique_generation_units` counts the same units).
+
+**B5 tuning groups** (ADR-070 D3, "B5 tuning scope: pooled over rho"; README section 8 tunes
+on val layouts, not per test layout): one ``sigma_iso`` per (variant, ``sigma_z^G`` level,
+speed, wrist sensor), chosen on the B5 tuning counts summed over the rho levels of that
+variant's cells in the run plan (its README grid, or the custom cells of a smoke run). A
+deployed B5 knows the G distance (hence ``sigma_z^G``) and its commanded speed, but not the
+local twin spacing. Because the rho 1.0-1.5 and 1.0-2.5 variants pool over other rho levels
+than the base grid, a cell they share with it can get another ``sigma_iso``; results are
+therefore kept per variant (:meth:`VariantPlan.keys`), while the episodes stay shared.
 
 Approach-angle bands are 10 deg wide over the variant's angle range (40-80 deg: four
 bands; 0-90 deg: nine), a reporting choice (README fixes no band width).
@@ -38,6 +47,12 @@ from numpy.typing import ArrayLike, NDArray
 from sim.g0.config import VARIANTS, Cell, SimConfig, Variant
 
 I64 = NDArray[np.int64]
+#: Result key ``(variant, config_hash, generation_key, wrist)``: one result per variant and
+#: cell, since B5's ``sigma_iso`` is pooled per variant (ADR-070 D3).
+VariantKey = tuple[str, str, tuple[int, int, int], str]
+#: B5 tuning group ``(sigma_z^G key, speed key, wrist)`` within a variant (ADR-070 D3); the
+#: integer keys are those of :meth:`sim.g0.config.Cell.generation_key`.
+B5GroupKey = tuple[int, int, str]
 
 #: Width of the approach-angle bands (deg); a reporting choice.
 ANGLE_BAND_WIDTH_DEG = 10.0
@@ -98,6 +113,22 @@ def distance_label(band: tuple[float, float]) -> str:
     return f"{band[0]:g}-{band[1]:g}m"
 
 
+def unique_cells(cells: Sequence[Cell]) -> tuple[Cell, ...]:
+    """``cells`` in order without repeats of a (generation key, wrist) pair: a repeated
+    custom cell (``--rho 3 3``) would otherwise count twice in ``WTR_R`` and in the pooled
+    B5 tuning (ADR-070 D3)."""
+    out: dict[tuple[tuple[int, int, int], str], Cell] = {}
+    for c in cells:
+        out.setdefault((c.generation_key(), c.wrist), c)
+    return tuple(out.values())
+
+
+def b5_group_label(cell: Cell) -> str:
+    """Label of the B5 tuning group of ``cell`` (ADR-070 D3): its ``sigma_z^G`` level, speed
+    and wrist sensor, without rho (e.g. ``sz25mm_v0.1_rgbd``)."""
+    return f"sz{cell.sigma_z_G * 1e3:g}mm_v{cell.speed:g}_{cell.wrist}"
+
+
 def distance_labels(bands: Sequence[tuple[float, float]] = HANDOFF_BANDS) -> tuple[str, ...]:
     """Labels of the bands followed by the ``no_t0`` bin (the layout of the counts)."""
     return (*(distance_label(b) for b in bands), NO_T0_LABEL)
@@ -124,9 +155,23 @@ class VariantPlan:
     bands: tuple[tuple[float, float], ...]
     custom_cells: bool = False
 
-    def keys(self) -> list[tuple[str, tuple[int, int, int], str]]:
-        """Result keys ``(config_hash, generation_key, wrist)`` of the variant's cells."""
-        return [(self.config_hash, c.generation_key(), c.wrist) for c in self.cells]
+    def keys(self) -> list[VariantKey]:
+        """Result keys ``(variant, config_hash, generation_key, wrist)`` of the variant's
+        cells, in the order of :attr:`cells` (per variant: ADR-070 D3)."""
+        return [(self.name, self.config_hash, c.generation_key(), c.wrist) for c in self.cells]
+
+    def b5_groups(self) -> dict[B5GroupKey, tuple[Cell, ...]]:
+        """The variant's cells grouped for the B5 tuning pooled over rho (ADR-070 D3).
+
+        One group per (``sigma_z^G`` level, speed, wrist sensor), holding every cell of the
+        variant with those levels (all its rho levels in the run plan), sorted by rho; the
+        groups are sorted by key, so the grouping is deterministic.
+        """
+        groups: dict[B5GroupKey, list[Cell]] = {}
+        for c in unique_cells(self.cells):
+            _, s, v = c.generation_key()
+            groups.setdefault((s, v, c.wrist), []).append(c)
+        return {k: tuple(sorted(g, key=lambda c: c.rho)) for k, g in sorted(groups.items())}
 
 
 @dataclass(frozen=True)
@@ -200,6 +245,7 @@ def plan_runs(
             vcells = tuple(replace(c, wrist="rgb") for c in vcells)
         if wrist is not None:
             vcells = tuple(replace(c, wrist=wrist) for c in vcells)
+        vcells = unique_cells(vcells)
         bands = angle_bands(cfg.world.approach_angle_deg)
         vplans.append(VariantPlan(var.name, cfg, h, vcells, bands, custom_cells=cells is not None))
         for c in vcells:

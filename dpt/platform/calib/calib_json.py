@@ -12,6 +12,17 @@ Twists follow README section 4: ``xi = [rho; theta]``, right perturbation ``T = 
 Exp(xi)``; ``xi_X`` is expressed in W and ``xi_Y`` in B. ``code_commit`` is a placeholder
 (``null``) unless the caller passes the commit of the code that produced the file. Floats are
 written with Python's shortest round-trip repr, so reading returns the same float64 values.
+
+Optional ``covariance.bootstrap_samples`` (ADR-070 D12): the ``n x len(labels)`` bootstrap
+replicates of ``[xi_X; xi_Y; Delta q]`` in the order of ``covariance.labels``, mapped by the
+Gauss-Newton cross-check (``CrossCheck.transform_samples``: centred on their mean and
+transformed so that their sample covariance with ``1/(n - 1)`` equals ``Sigma_XYDelta``;
+checked to a relative 1e-6 of its largest entry). The pipeline writes them; the glue that
+builds the simulator's ``measured_errors.json`` (:mod:`sim.g0.measured`) takes their first 12
+columns. Files without the field load as before (``CalibFile.bootstrap_samples`` is None).
+Replicates that cannot reproduce ``Sigma_XYDelta`` (:func:`check_bootstrap_samples`; for
+example no more replicates than parameters) are left out by the pipeline, which writes the
+reason as ``covariance.bootstrap_samples_omitted`` instead.
 """
 
 from __future__ import annotations
@@ -46,6 +57,10 @@ CONVENTIONS = {
     "xi_X_frame": "W",
     "xi_Y_frame": "B",
     "delta_q": "added to the recorded joints: fk(q + delta_q); URDF radians",
+    "bootstrap_samples": (
+        "optional covariance.bootstrap_samples: bootstrap replicates in the label order, "
+        "centred and mapped so that their covariance with 1/(n - 1) is Sigma_XYDelta"
+    ),
     "units": "m, rad, px",
     "frames": {
         "B": "base_link of hardware/so101/so101_new_calib.urdf",
@@ -114,6 +129,38 @@ def _validate_cov(S: F64, n: int, name: str, tol: float = 1e-9) -> F64:
     return S
 
 
+#: Relative tolerance (of the largest absolute covariance entry) between the sample
+#: covariance of ``bootstrap_samples`` and ``Sigma_XYDelta``; round-off of the cross-check
+#: transform is far below it, a mismatched array far above.
+SAMPLES_REL_TOL = 1e-6
+
+
+def _validate_samples(B: F64, S: F64, name: str = "bootstrap_samples") -> F64:
+    """Bootstrap samples whose ``1/(n - 1)`` sample covariance is ``S`` (see the module
+    docstring); returned unchanged."""
+    if B.ndim != 2 or B.shape[1] != S.shape[0] or B.shape[0] < 2:
+        raise CalibFileError(f"{name} must be n x {S.shape[0]} with n >= 2, got {B.shape}")
+    if not np.all(np.isfinite(B)):
+        raise CalibFileError(f"{name} has non-finite entries")
+    C = np.cov(B, rowvar=False, ddof=1)
+    if np.abs(C - S).max() > SAMPLES_REL_TOL * max(float(np.abs(S).max()), 1e-300):
+        raise CalibFileError(f"the sample covariance of {name} is not Sigma_XYDelta")
+    return B
+
+
+def check_bootstrap_samples(samples: ArrayLike, Sigma_XYDelta: ArrayLike) -> F64:
+    """The check :func:`calib_dict` and :func:`read_calib_json` apply to
+    ``covariance.bootstrap_samples`` (ADR-070 D12): an ``n x d`` finite array whose
+    ``1/(n - 1)`` sample covariance equals ``Sigma_XYDelta`` within :data:`SAMPLES_REL_TOL`.
+    Returns the samples as float64; raises :class:`CalibFileError`. Replicates that span
+    fewer than ``d`` directions (``n <= d``, or a degenerate bootstrap) cannot pass, because
+    the final covariance (README section 5, with the Gauss-Newton floor of ADR-071) is full
+    rank."""
+    return _validate_samples(
+        np.asarray(samples, dtype=np.float64), np.asarray(Sigma_XYDelta, dtype=np.float64)
+    )
+
+
 def calib_dict(
     *,
     X: ArrayLike,
@@ -134,11 +181,22 @@ def calib_dict(
     report: dict[str, object] | None = None,
     extra: dict[str, object] | None = None,
     created_utc: str | None = None,
+    bootstrap_samples: ArrayLike | None = None,
 ) -> dict[str, object]:
-    """Assemble the JSON document (see the module docstring); validates shapes first."""
+    """Assemble the JSON document (see the module docstring); validates shapes first.
+
+    ``bootstrap_samples`` (optional, ADR-070 D12): the transformed bootstrap replicates in
+    the order of ``labels`` (``CrossCheck.transform_samples``); their ``1/(n - 1)`` sample
+    covariance must equal ``Sigma_XYDelta``. Written as ``covariance.bootstrap_samples``.
+    """
     S = _validate_cov(np.asarray(Sigma_XYDelta, dtype=np.float64), len(labels), "Sigma_XYDelta")
     if tuple(labels[:12]) != XY_LABELS:
         raise CalibFileError("the first 12 labels must be X then Y twists")
+    samples = (
+        None
+        if bootstrap_samples is None
+        else _validate_samples(np.asarray(bootstrap_samples, dtype=np.float64), S)
+    )
     dq = np.zeros(5) if delta_q is None else np.asarray(delta_q, dtype=np.float64)
     if dq.shape != (5,):
         raise CalibFileError("delta_q must have 5 entries")
@@ -167,6 +225,7 @@ def calib_dict(
             "Sigma_X": _mat(S[:6, :6]),
             "Sigma_Y": _mat(S[6:12, 6:12]),
             **(covariance_meta or {}),
+            **({} if samples is None else {"bootstrap_samples": _mat(samples)}),
         },
         "intrinsics": {
             name: _camera_dict(cam, (dist or {}).get(name), intrinsics_source)
@@ -237,6 +296,8 @@ class CalibFile:
     cameras: dict[str, PinholeCamera] = field(default_factory=dict)
     dist: dict[str, F64] = field(default_factory=dict)
     doc: dict[str, object] = field(default_factory=dict, repr=False)
+    #: ``covariance.bootstrap_samples`` (n x len(labels)) if the file has them, else None.
+    bootstrap_samples: F64 | None = field(default=None, repr=False)
 
     @property
     def Sigma_X(self) -> F64:
@@ -271,6 +332,13 @@ def read_calib_json(path: str | Path) -> CalibFile:
     if labels[:12] != XY_LABELS:
         raise CalibFileError("covariance labels must start with the X and Y twists")
     S = _validate_cov(np.asarray(cov["Sigma_XYDelta"], dtype=np.float64), len(labels), "Sigma")
+    samples = None
+    if cov.get("bootstrap_samples") is not None:
+        try:
+            B = np.asarray(cov["bootstrap_samples"], dtype=np.float64)
+        except (TypeError, ValueError) as e:
+            raise CalibFileError(f"bootstrap_samples is not a numeric array ({e})") from e
+        samples = _validate_samples(B, S)
     dqd = doc.get("delta_q", {})
     dq = np.asarray(dqd.get("values_rad", [0.0] * 5), dtype=np.float64)
     if dq.shape != (5,) or tuple(dqd.get("joints", ARM_JOINTS)) != ARM_JOINTS:
@@ -285,4 +353,4 @@ def read_calib_json(path: str | Path) -> CalibFile:
             float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2]), c["width"], c["height"]
         )
         dists[name] = np.asarray(c.get("dist", []), dtype=np.float64)
-    return CalibFile(X, Y, S, labels, dq, fitted, T_a, T_f, cams, dists, doc)
+    return CalibFile(X, Y, S, labels, dq, fitted, T_a, T_f, cams, dists, doc, samples)

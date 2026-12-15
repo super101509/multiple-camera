@@ -49,7 +49,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra"
 markers = [
-    "slow: long-running test, skipped unless -m slow is given",
-    "hardware: needs a connected camera or robot, never run in CI",
-    "network: needs network access",
+    "slow: long-running test, skipped unless the -m expression names slow (tests/conftest.py)",
+    "hardware: needs a connected camera or robot, skips itself without one; never run in CI",
+    "network: needs network access (not skipped automatically)",
 ]

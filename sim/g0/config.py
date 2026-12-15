@@ -8,7 +8,10 @@ that README section 9 does not fix is listed with its rationale in ``sim/g0/SPEC
 
 Honesty labels: every number not measured on this robot is an estimate (est.) and vendor
 facts are UNVERIFIED. The prior error model is replaced by the G0 day 5-8 measurements; no
-value is hard-coded in the algorithms (``sim/g0/world.py``, ``sim/g0/episode.py``).
+value is hard-coded in the algorithms (``sim/g0/world.py``, ``sim/g0/episode.py``). The
+measured errors enter as :attr:`ErrorConfig.measured`, read from ``measured_errors.json`` by
+:mod:`sim.g0.measured` (README section 9, days 13-14; ADR-070 D12); the prior model stays the
+default everywhere, and its configuration hash is unchanged by the optional field.
 
 Pre-registration discipline (README section 9): the G0 decision grid is not pre-registered
 until the annotated git tag ``prereg/g0`` exists. :func:`check_prereg` refuses to simulate
@@ -26,14 +29,23 @@ import math
 import subprocess
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
 from dpt.core.camera import PinholeCamera
 from dpt.platform.reach import ApproachConfig, ViewSampling
 from dpt.platform.so101 import LookAtOptions
-from dpt.prior.errors import ErrorModel, QuadraticDepthNoise, diag_pose_cov, prior_error_model
+from dpt.prior.errors import (
+    ErrorModel,
+    QuadraticDepthNoise,
+    diag_pose_cov,
+    error_model_from_covariances,
+    prior_error_model,
+)
+
+if TYPE_CHECKING:  # pragma: no cover - typing only (sim.g0.measured imports this module)
+    from sim.g0.measured import MeasuredErrors
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,6 +68,11 @@ SAFE_RHO_MIN = 3.0
 HUGE_G_SIGMA_MIN = 0.10
 
 PURPOSES: dict[str, int] = {"eval": 0, "tune": 1, "smoke": 2, "test": 3, "bench": 4}
+#: ``dataclasses.field`` metadata key: the canonical JSON (and so
+#: :meth:`SimConfig.generation_hash`) leaves the field out while its value is ``None``. An
+#: optional field added this way keeps every existing configuration hash and random stream
+#: (ADR-070 D12: the measured errors; README section 8, "Pre-registration").
+OMIT_IF_NONE = "omit_from_hash_if_none"
 
 
 class PreregistrationError(RuntimeError):
@@ -107,6 +124,19 @@ class ErrorConfig:
     ``distribution = "student_t"`` draws every robot and G error vector from a multivariate
     Student-t with ``t_dof`` degrees of freedom scaled to the same covariance (README
     section 9 variant "Gaussian vs Student-t (4 degrees of freedom) errors").
+
+    **Measured errors** (README section 9, days 13-14: "final maps under measured errors";
+    ADR-070 D12). With ``measured`` set (a :class:`sim.g0.measured.MeasuredErrors`, built by
+    :func:`sim.g0.measured.load_measured`), the robot-side terms and the G depth model come
+    from the measurement file instead of the scalar prior fields, which are then ignored:
+    X-Y (bootstrap replicates or a 12 x 12 covariance, cross block included), the tier-0
+    flange twist (full 6 x 6 covariance), the latency offset and jitter, and ``sigma_z(D)``.
+    ``scale``, ``g_scale``, ``distribution``, ``sigma_s`` (depth scale, 0 as in the prior)
+    and the G lateral, ledger radius and wrist terms keep their meaning; the methods'
+    :meth:`error_model` uses the same measured covariances. ``measured = None`` (the
+    default) is the prior model, and the field is then left out of the configuration hash
+    (:data:`OMIT_IF_NONE`), so prior-model hashes and random streams are unchanged; when
+    set, the file's sha256 enters the hash (:meth:`SimConfig.generation_hash`).
     """
 
     # Hand-eye X = T_E_W, right perturbation with twist in W. Est.: README section 5
@@ -156,6 +186,9 @@ class ErrorConfig:
     g_scale: float = 1.0  # G-side stds (ledger noise, ledger radius)
     distribution: Literal["gaussian", "student_t"] = "gaussian"
     t_dof: float = 4.0  # README section 9: Student-t with 4 degrees of freedom
+    # Measured errors of G0 days 5-8 (ADR-070 D12); None = the prior model above. Left out
+    # of the configuration hash while None (keeps the documented prior hash).
+    measured: MeasuredErrors | None = field(default=None, metadata={OMIT_IF_NONE: True})
 
     def __post_init__(self) -> None:
         stds = (
@@ -182,11 +215,16 @@ class ErrorConfig:
             raise ValueError("a Student-t with matched covariance needs t_dof > 2")
         if self.g_axial_sigma is not None and self.g_axial_sigma < 0.0:
             raise ValueError("g_axial_sigma must be non-negative")
+        if self.measured is not None and getattr(self.measured, "hash_record", None) is None:
+            raise TypeError("measured must be a sim.g0.measured.MeasuredErrors")
 
     # -- derived quantities ------------------------------------------------------------
 
     def g_depth_noise(self) -> QuadraticDepthNoise:
-        """Unscaled G depth model ``sigma_z(D) = a + b D^2`` (README section 9)."""
+        """Unscaled G depth model ``sigma_z(D) = a + b D^2`` (README section 9); the
+        measured fit when :attr:`measured` is set (ADR-070 D12)."""
+        if self.measured is not None:
+            return self.measured.g_depth_noise()
         return QuadraticDepthNoise(self.g_depth_a, self.g_depth_b)
 
     def w_depth_noise(self) -> QuadraticDepthNoise:
@@ -215,14 +253,21 @@ class ErrorConfig:
 
     @property
     def offset_std(self) -> float:
-        return self.scale * self.sigma_offset
+        """Per-episode latency offset std (s), including ``scale`` (measured if set)."""
+        sigma = self.sigma_offset if self.measured is None else self.measured.offset_sigma_s
+        return self.scale * sigma
 
     @property
     def jitter_std(self) -> float:
-        return self.scale * self.sigma_jitter
+        """Per-frame latency jitter std (s), including ``scale`` (measured if set)."""
+        sigma = self.sigma_jitter if self.measured is None else self.measured.jitter_sigma_s
+        return self.scale * sigma
 
     def Sigma_XY(self) -> np.ndarray:
-        """12x12 covariance of ``[xi_X; xi_Y]`` (scaled; zero cross block in the prior)."""
+        """12x12 covariance of ``[xi_X; xi_Y]``, times ``scale**2``: zero cross block in the
+        prior; the measured (bootstrap) covariance, cross block included, if set."""
+        if self.measured is not None:
+            return self.scale**2 * self.measured.Sigma_XY
         out = np.zeros((12, 12))
         out[:6, :6] = diag_pose_cov(
             self.scale * self.x_sigma_t, self.scale * math.radians(self.x_sigma_r_deg)
@@ -233,7 +278,10 @@ class ErrorConfig:
         return out
 
     def Sigma_EE(self) -> np.ndarray:
-        """6x6 tier-0 flange-twist covariance (scaled)."""
+        """6x6 tier-0 flange-twist covariance (twist in E), times ``scale**2`` (measured if
+        set)."""
+        if self.measured is not None:
+            return self.scale**2 * self.measured.Sigma_EE
         return diag_pose_cov(
             self.scale * self.ee_sigma_t, self.scale * math.radians(self.ee_sigma_r_deg)
         )
@@ -243,8 +291,27 @@ class ErrorConfig:
 
         This is the model the methods assume (B5p's ``Sigma_c``, ``R_det``, depth row). In
         every variant it is the generating model itself (the methods know the variant's
-        covariance; Student-t draws keep the same covariance).
+        covariance; Student-t draws keep the same covariance). With :attr:`measured` set it
+        holds the same measured covariances the episodes are drawn with (ADR-070 D12):
+        ``Sigma_XY`` with the X-Y cross block (for bootstrap replicates their covariance,
+        which equals the covariance of the resampled rows), ``Sigma_EE``, and
+        ``sigma_delta^2 = sigma_offset^2 + sigma_jitter^2``, all times ``scale**2``.
         """
+        if self.measured is not None:
+            m = self.measured
+            return error_model_from_covariances(
+                Sigma_XY=m.Sigma_XY,
+                Sigma_EE=m.Sigma_EE,
+                sigma_offset=m.offset_sigma_s,
+                sigma_jitter=m.jitter_sigma_s,
+                sigma_s=self.sigma_s,
+                det_sigma_px=self.det_sigma_px,
+                w_depth_a=self.w_depth_a,
+                w_depth_b=self.w_depth_b,
+                kappa_W=self.kappa_W,
+                sigma_r=self.radius_std,
+                scale=self.scale,
+            )
         return prior_error_model(
             x_sigma_t=self.x_sigma_t,
             x_sigma_r_deg=self.x_sigma_r_deg,
@@ -265,9 +332,16 @@ class ErrorConfig:
 
     @property
     def robot_errors_zero(self) -> bool:
-        """True when every robot-side error std is zero (X, Y, FK, latency, depth scale)."""
+        """True when every robot-side error std is zero (X, Y, FK, latency, depth scale).
+
+        A measured configuration (ADR-070 D12) counts as zero only if every covariance and
+        std in the file is zero (or ``scale == 0``); the prior scalar fields, which it
+        ignores, do not count. So the pre-registration guard keeps refusing R for it.
+        """
         if self.scale == 0.0:
             return True
+        if self.measured is not None:
+            return self.measured.robot_errors_zero and self.sigma_s == 0.0
         return not any(
             (
                 self.x_sigma_t,
@@ -292,7 +366,8 @@ class ErrorConfig:
 
     @property
     def is_huge_axial_sanity(self) -> bool:
-        """README section 9 sanity case: robot errors zero, huge axial G noise only."""
+        """README section 9 sanity case: robot errors zero, huge axial G noise only (never
+        a measured configuration with a non-zero covariance, see :attr:`robot_errors_zero`)."""
         return (
             self.robot_errors_zero
             and self.g_axial_sigma is not None
@@ -471,7 +546,12 @@ class SimConfig:
     seeds: SeedConfig = field(default_factory=SeedConfig)
 
     def generation_hash(self) -> str:
-        """sha256 of the canonical configuration; part of every random stream's key."""
+        """sha256 of the canonical configuration; part of every random stream's key.
+
+        A measured configuration (ADR-070 D12) enters with the sha256 of its measurement
+        file (:meth:`sim.g0.measured.MeasuredErrors.hash_record`) and its ``scale``, so every
+        random stream changes with the file; the prior model hashes as before.
+        """
         return hashlib.sha256(_canonical_json(self).encode("utf-8")).hexdigest()
 
     @classmethod
@@ -506,11 +586,25 @@ class SimConfig:
 
 
 def _canonical(obj: object) -> object:
+    """JSON-able form of a configuration value (see :meth:`SimConfig.generation_hash`).
+
+    An object with a ``hash_record()`` method is represented by its record (the measured
+    errors: schema and file sha256, not their arrays); dataclass fields marked
+    :data:`OMIT_IF_NONE` are left out while ``None``.
+    """
+    record = getattr(obj, "hash_record", None)
+    if record is not None and callable(record) and not isinstance(obj, type):
+        return _canonical(record())
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-        return {
-            "__class__": type(obj).__name__,
-            **{f.name: _canonical(getattr(obj, f.name)) for f in dataclasses.fields(obj)},
-        }
+        out: dict[str, object] = {"__class__": type(obj).__name__}
+        for f in dataclasses.fields(obj):
+            value = getattr(obj, f.name)
+            if value is None and f.metadata.get(OMIT_IF_NONE, False):
+                continue
+            out[f.name] = _canonical(value)
+        return out
+    if isinstance(obj, dict):
+        return {str(k): _canonical(v) for k, v in obj.items()}
     if isinstance(obj, (tuple, list)):
         return [_canonical(v) for v in obj]
     if isinstance(obj, float):
@@ -724,7 +818,10 @@ def check_prereg(cell: Cell, cfg: SimConfig, *, unlock: bool = False) -> None:
 
     Allowed without the tag: ``rho >= 3.0``; every robot and G error zero; and the README's
     "huge axial noise" sanity case (robot errors zero, axial G std >= 0.10 m). Anything
-    else with ``rho < 3.0`` needs ``unlock=True`` *and* an existing ``prereg/g0`` tag.
+    else with ``rho < 3.0`` needs ``unlock=True`` *and* an existing ``prereg/g0`` tag. A
+    measured-error configuration (ADR-070 D12) is realistic noise like the prior model: its
+    robot errors are never zero (:attr:`ErrorConfig.robot_errors_zero`), so it is refused
+    the same way.
     """
     if cell.rho >= SAFE_RHO_MIN:
         return

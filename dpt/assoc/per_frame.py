@@ -1,9 +1,9 @@
 """M5 stage 1: per-wrist-frame association with dustbins and a common correction.
 
 Implements README section 6, M5, "Stage 1, per wrist frame" and "Common correction
-(ADR-063)", batched over frames for the G0 simulator, plus the baseline configurations of
-README section 8 (B5, B5p) and the README's ablation that sums per-pair costs with the full
-``S_ij``.
+(ADR-063, ADR-071)", batched over frames for the G0 simulator, plus the baseline
+configurations of README section 8 (B5, B5p) and the README's ablation that sums per-pair
+costs with the full ``S_ij``.
 
 Pair cost (README M5): the negative log-likelihood ratio of "i produced j" against "i was
 missed and j is new fruit or clutter",
@@ -18,23 +18,31 @@ on the D405 valid range. Gates: ``d^2 <= gamma_2`` (2-D) or, when the pair has d
 3-D ``d^2 <= gamma_3``; ``gamma_m = chi2_m(1 - alpha)``, alpha = 0.003. Gated-out pairs cost
 ``+inf``; a pair is kept only if ``c_t < 0``; dustbins cost 0.
 
-Common correction (README M5, ADR-063), per frame, ``n_iter`` (2-3) times: (i) assignment on
-costs built from ``nu_ij - A_i c_hat`` with
+Common correction (README M5; ADR-063, ADR-071), per frame, ``n_iter`` (2-3) times: (i)
+assignment on costs built from ``nu_ij - A_i c_hat`` with
 ``S^ind_ij = J_mu,i Sigma_i J_mu,i^T + R_j + A_i Sigma_c|t A_i^T``; (ii) generalised least
-squares over the matched pairs ``k``. The GLS weights use the independent part
-``E_k = J_mu,k Sigma_k J_mu,k^T + R_k`` (plus the depth-row terms), i.e. the linear-Gaussian
-posterior of ``c`` given ``nu_k = A_k c + e_k``; including ``A_k Sigma_c|t A_k^T`` in the GLS
-weights would count the shared error twice. It is evaluated in covariance (Kalman) form, so
-a singular prior ``Sigma_c`` (for example ``sigma_s = 0``) is allowed::
+squares over the matched pairs ``k``, each weighted by the inverse of its independent part
+``E_k = J_mu,k Sigma_k J_mu,k^T + R_k`` (plus the depth-row terms), not of ``S^ind_k``, which
+also holds ``A_k Sigma_c|t A_k^T`` and would count the shared error twice (README M5 as
+corrected by ADR-071). This is the linear-Gaussian posterior of ``c`` given
+``nu_k = A_k c + e_k`` and the carried prior ``(c0, P0)`` (README: ``(c_bar_t, P_t)``, which
+is ``(0, Sigma_c)`` at the first frame). It is evaluated in covariance (Kalman) form, so a
+singular prior (for example ``sigma_s = 0``) is allowed::
 
     G = A P0 A^T + E,   Sigma_c|t = P0 - P0 A^T G^-1 A P0,   c_hat = c0 + P0 A^T G^-1 (nu - A c0)
 
-which equals README's information form ``(Sigma_c^-1 + sum A_k^T E_k^-1 A_k)^-1`` when the
-prior is invertible (``c0 = 0``, ``P0 = Sigma_c`` unless a carried state is passed). Inside
-the loop the same update runs in "entry space" (the stacked shifts ``A_i c`` of the frame's
-entries, ``G`` whitened by a Jacobi-scaled Cholesky factor), which is all the costs need;
-frames whose assignment repeats are converged and are not re-solved. The returned ``c_hat``
-and ``Sigma_c|t`` are the GLS of the final assignment.
+which equals README's information form ``Sigma_c|t = (P_t^-1 + sum_k A_k^T E_k^-1 A_k)^-1``,
+``c_hat = Sigma_c|t (P_t^-1 c_bar_t + sum_k A_k^T E_k^-1 nu_k)`` when the prior is
+invertible. Inside the loop the same update runs in "entry space" (the stacked shifts
+``A_i c`` of the frame's entries, ``G`` whitened by a Jacobi-scaled Cholesky factor), which is
+all the costs need; frames whose assignment repeats are converged and are not re-solved. The
+returned ``c_hat`` and ``Sigma_c|t`` are the GLS of the final assignment.
+
+Known limitation, kept for G0 (README M5, ADR-071): from the second iteration on, a
+matched pair's own innovation is already inside ``c_hat``, so scoring its residual with
+``S^ind`` overstates its covariance (the right one is ``E_k - A_k Sigma_c|t A_k^T``); this
+loosens the gate and favours the previous assignment. The leave-one-out update that would
+avoid it is a WP5 ablation and is not implemented here.
 """
 
 from __future__ import annotations
@@ -631,13 +639,15 @@ def gls_common_correction(
     c0: ArrayLike | None = None,
     P0: ArrayLike | None = None,
 ) -> tuple[F64, F64]:
-    """GLS estimate of the common correction from matched pairs (README M5, ADR-063).
+    """GLS estimate of the common correction from matched pairs (README M5; ADR-063, ADR-071).
 
     Returns ``(c_hat, Sigma_c|t)``, shapes ``(F, n_c)`` and ``(F, n_c, n_c)``. Matched pairs
     contribute ``nu_k = A_k c + e_k`` with independent ``e_k ~ N(0, E_k)``,
     ``E_k = S_indep,k + R_k`` on the rows the pair observes (pixel rows, plus the depth row
-    when the pair has a valid depth). ``c0`` / ``P0`` default to ``0`` / ``Sigma_c``.
-    Frames without a matched pair return the prior unchanged.
+    when the pair has a valid depth), so each pair is weighted by ``E_k^-1`` (ADR-071).
+    ``c0`` / ``P0`` are the carried prior ``(c_bar_t, P_t)`` and default to ``0`` /
+    ``Sigma_c``, the first-frame prior. Frames without a matched pair return the prior
+    unchanged.
     """
     if ent.A is None or ent.S_indep is None:
         raise ValueError("the common correction needs A and S_indep from M2")
@@ -790,10 +800,11 @@ def stage1(
         detections: wrist detections (``F`` frames, ``M`` detections; pad with ``valid=False``).
         cfg: configuration (:func:`b5p_config`, :func:`b5_config`, :func:`full_s_config`).
         c0, P0: carried prior of the common correction (``(n_c,)``/``(F, n_c)`` and
-            ``(n_c, n_c)``/``(F, n_c, n_c)``); default ``0`` and ``Sigma_c``. README M5:
-            across frames ``c_hat`` is a slowly varying state whose propagated posterior
-            replaces the zero-mean prior (see :func:`carry_common_correction`). The full-S
-            ablation uses them as a fixed prior (shift ``A_i c0``, covariance
+            ``(n_c, n_c)``/``(F, n_c, n_c)``); default ``0`` and ``Sigma_c``. README M5
+            (ADR-071): across frames ``c_hat`` is a slowly varying state whose propagated
+            posterior gives the next prior ``(c_bar_t, P_t)``, ``(0, Sigma_c)`` at the first
+            frame (see :func:`carry_common_correction`); the GLS update starts from it. The
+            full-S ablation uses them as a fixed prior (shift ``A_i c0``, covariance
             ``A_i P0 A_i^T``); B5 ignores them.
         ln_La: M4b appearance log-ratios ``ln L^a_ij``, ``(F, N, M)``; default 0.
 

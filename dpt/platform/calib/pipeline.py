@@ -13,13 +13,17 @@ README section 5 ("Calibration" and its details block) and section 9 (days 5-7):
 5. the same BA with the three pitch-joint offsets ``Delta q``, kept only if it cuts the
    held-out error by >= 10 % (README: "kept if they cut held-out error by >= 10 %");
 6. the bootstrap over poses (``n_boot`` = 200 for G0-lite) and the Gauss-Newton cross-check,
-   with the Gauss-Newton floor and the small-sample factor (additions, see
+   which never scales the bootstrap down, then the Gauss-Newton floor and the small-sample
+   factor (README section 5, "Covariances by bootstrap", ADR-071; see
    :mod:`dpt.platform.calib.bootstrap`);
 7. the acceptance report (provisional thresholds);
-8. tier-0 FK residuals from inside-out wrist poses (README "FK chain error").
+8. tier-0 FK residuals from inside-out wrist poses (README "FK chain error", with the
+   centred Y term of ADR-071 by default).
 
-The result writes ``calib.json`` (:meth:`CalibrationResult.to_json`). Until recordings exist
-this pipeline is exercised on synthetic sessions only (:mod:`dpt.platform.calib.synthetic`).
+The result writes ``calib.json`` (:meth:`CalibrationResult.to_json`), including the
+bootstrap replicates mapped to the final covariance (``covariance.bootstrap_samples``, the
+input of the simulator's measured-error file, ADR-070 D12). Until recordings exist this
+pipeline is exercised on synthetic sessions only (:mod:`dpt.platform.calib.synthetic`).
 """
 
 from __future__ import annotations
@@ -54,7 +58,12 @@ from dpt.platform.calib.bootstrap import (
     principal_half_width,
     stacked_labels,
 )
-from dpt.platform.calib.calib_json import calib_dict, write_calib_json
+from dpt.platform.calib.calib_json import (
+    CalibFileError,
+    calib_dict,
+    check_bootstrap_samples,
+    write_calib_json,
+)
 from dpt.platform.calib.closed_form import (
     ALL_METHODS,
     ClosedForm,
@@ -87,21 +96,30 @@ class CalibrationOptions:
     delta_q_min_gain: float = 0.10
     bootstrap: BootstrapOptions = field(default_factory=BootstrapOptions)
     gn_band: tuple[float, float] = (0.5, 2.0)
-    allow_shrink: bool = False
-    gn_floor: bool = True  # not in the README; see dpt.platform.calib.bootstrap
-    small_sample: bool = True  # not in the README (est.); see bootstrap.small_sample_factor
+    allow_shrink: bool = False  # True: the former README rule, which may scale down
+    gn_floor: bool = True  # README section 5 (ADR-071); see dpt.platform.calib.bootstrap
+    small_sample: bool = True  # README section 5 (ADR-071; the factor is est.)
     pnp_threshold_px: float = 3.0  # RANSAC inlier threshold of the per-view PnP (est.)
     init_X: str = "best"  # a method name from closed_form.ALL_METHODS, or "best"
     init_Y: str = "best"
     thresholds: AcceptanceThresholds = field(default_factory=AcceptanceThresholds)
-    fk_y_term: str = "mean"  # README form; "centred" is the exact expectation
+    fk_y_term: str = "centred"  # README section 5 (ADR-071); "mean": the former README form
     fk_poses: str = "all"  # "all" or "heldout" poses for the tier-0 FK residuals
 
 
 @dataclass(frozen=True)
 class CalibrationResult:
     """Everything the pipeline produced; ``Sigma_XYDelta`` is the final (cross-checked)
-    bootstrap covariance in the order of ``labels``."""
+    bootstrap covariance in the order of ``labels``. ``bootstrap_samples`` are the bootstrap
+    replicates of ``[xi_X; xi_Y; Delta q]`` mapped by the cross-check
+    (``CrossCheck.transform_samples``: centred, sample covariance with ``1/(n - 1)`` equal to
+    ``Sigma_XYDelta``); None without a bootstrap. ``to_json`` writes them to ``calib.json``
+    (ADR-070 D12: the simulator resamples their first 12 columns). Replicates that do not
+    reproduce ``Sigma_XYDelta`` (:func:`~dpt.platform.calib.calib_json.check_bootstrap_samples`;
+    for example ``n_boot`` at most the number of parameters, whose centred replicates span
+    fewer directions than the full-rank final covariance) are not kept:
+    ``bootstrap_samples`` is then None and ``bootstrap_samples_omitted`` says why, and
+    ``to_json`` writes that reason as ``covariance.bootstrap_samples_omitted``."""
 
     params: CalibParams
     fit: BAResult
@@ -127,6 +145,8 @@ class CalibrationResult:
     fk: FKTier0 | None = None
     counts: dict[str, dict[str, int]] = field(default_factory=dict)
     meta: dict[str, object] = field(default_factory=dict)
+    bootstrap_samples: F64 | None = field(default=None, repr=False)
+    bootstrap_samples_omitted: str | None = None
 
     @property
     def X(self) -> F64:
@@ -164,6 +184,8 @@ class CalibrationResult:
             "n_failed": None if boot is None else boot.n_failed,
             "bootstrap_mean": None if boot is None else boot.mean.tolist(),
         }
+        if self.bootstrap_samples_omitted is not None:  # ADR-070 D12; see the class docstring
+            cov_meta["bootstrap_samples_omitted"] = self.bootstrap_samples_omitted
         if cc is not None:
             cov_meta["gn_cross_check"] = {
                 "ratios_gn_over_boot": cc.ratios,
@@ -223,6 +245,7 @@ class CalibrationResult:
             covariance_meta=cov_meta,
             report=report,
             extra=extra,
+            bootstrap_samples=self.bootstrap_samples,
         )
         return write_calib_json(path, doc)
 
@@ -343,6 +366,8 @@ def calibrate(
     boot = cc = None
     labels = stacked_labels(fit.options.dq_joints)
     Sigma = np.full((len(labels), len(labels)), np.nan)  # no bootstrap: unknown
+    xi_final: F64 | None = None
+    omitted: str | None = None
     half: dict[str, float] = {}
     if run_bootstrap:
         boot = bootstrap_ba(d_train, fit, robot, opt.bootstrap)
@@ -361,6 +386,15 @@ def calibrate(
         for cal, off in (("X", 0), ("Y", 6)):
             half[f"{cal}.trans"] = principal_half_width(xi_final[:, off : off + 3], conf)[0]
             half[f"{cal}.rot"] = principal_half_width(xi_final[:, off + 3 : off + 6], conf)[0]
+        try:  # calib.json keeps only replicates that reproduce Sigma (ADR-070 D12)
+            check_bootstrap_samples(xi_final, Sigma)
+        except CalibFileError as exc:
+            n, d = xi_final.shape
+            omitted = (
+                f"{exc}: {n} replicates for {d} parameters span at most {min(max(n - 1, 0), d)} "
+                "directions"
+            )
+            xi_final = None
 
     acceptance = None
     if run_bootstrap:
@@ -424,4 +458,6 @@ def calibrate(
         fk=fk,
         counts={"train": d_train.counts(), "heldout": d_held.counts()},
         meta=meta,
+        bootstrap_samples=xi_final,
+        bootstrap_samples_omitted=omitted,
     )

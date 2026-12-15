@@ -1,7 +1,8 @@
 """Shared fixtures of the M0.3 calibration tests (synthetic sessions only, README section 9).
 
-Tests marked ``slow`` run only when the ``-m`` expression names them (for example
-``pytest -m slow tests/platform/calib``), as the ``slow`` marker in pyproject.toml describes.
+Tests marked ``slow`` run only when the ``-m`` expression names the marker (for example
+``pytest -m slow tests/platform/calib``); the rule lives in the repository-wide
+``tests/conftest.py``.
 """
 
 from __future__ import annotations
@@ -20,16 +21,9 @@ from dpt.platform.calib import (
 from dpt.platform.so101 import SO101, default_so101
 
 
-@pytest.fixture(autouse=True)
-def _skip_slow_unless_selected(request: pytest.FixtureRequest) -> None:
-    if request.node.get_closest_marker("slow") and "slow" not in (
-        request.config.getoption("-m") or ""
-    ):
-        pytest.skip("slow test: run with -m slow")
-
-
 @pytest.fixture(scope="session")
 def robot() -> SO101:
+    """The SO-101 model on the pinned URDF (README section 5)."""
     return default_so101()
 
 

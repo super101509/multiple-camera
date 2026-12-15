@@ -41,7 +41,7 @@
 - Days: day 1 is the first day of G0, once the parts have arrived (README §9). With the
   indicative start of README §10 (day 1 = Monday 2027-01-04), day 0 = 2027-01-03, day 14 =
   2027-01-17 and the G0 review is held on Monday 2027-01-18. README §10's Gantt bar "Order parts"
-  runs 21 days from 2026-12-14. Every date shifts one-for-one with the actual start (README §10).
+  runs 22 days from 2026-12-13 (days -21 to 0 inclusive). Every date shifts one-for-one with the actual start (README §10).
 - Roles: the *owner* (project lead), the *operator* (runs the rig; may be the owner), the *second
   person* (at the e-stop for first motions, README §17) and the *annotator* (day 12). The
   repository is public until its owner makes it private: write roles or pseudonymous IDs, never
@@ -57,7 +57,7 @@
 
 | Day (indicative date) | README §9 work (planned) | README §9 output | Section |
 |---|---|---|---|
-| -21 to 0 (from 2026-12-14 to 2027-01-03) | while parts ship: simulator skeleton, capture layer with metadata checks, joint BA with bootstrap tested on recorded sample data, sidecar-only recorder | code ready before hardware arrives | [§3](#days-m21-0) |
+| -21 to 0 (from 2026-12-13 to 2027-01-03) | while parts ship: simulator skeleton, capture layer with metadata checks, joint BA with bootstrap, tested on synthetic sessions until recordings exist, sidecar-only recorder | code ready before hardware arrives | [§3](#days-m21-0) |
 | 0 (2027-01-03) | tag `prereg/g0`: τ, R, simulator spec, decision table, override rule, W*_prop | tag | [§4](#day-0) |
 | 1-4 (2027-01-04 to 01-07) | numpy Monte Carlo simulator with B3, B5 and B5p; printed SO-101 parts assembled in parallel | maps under a prior error model | [§5](#days-1-4) |
 | 5-7 (2027-01-08 to 01-10) | SO-101 bring-up with LeRobot; D405 on the official wrist mount and G on a tripod at 0.6 and 1.5 m, capture verified (USB 3, per-frame metadata); intrinsics check; X and Y from the joint BA (fit on 60 % of poses, residuals on 40 %); motion-correlation latency for W (the LED box moves to WP1); G fruit-centroid depth σ at 0.6 and 1.5 m; FK error from about 50 static poses against FK-free board PnP | measured Σ_q, Σ_X, Σ_Y, δ, σ_δ, G depth σ | [§6](#days-5-7) |
@@ -76,10 +76,11 @@ Nothing below has run on hardware. "Exists" code is unit-tested on synthetic or 
 
 | Need (README) | Code | Status |
 |---|---|---|
-| Simulator: world, episodes, B3, B5, B5p, scoring, variants, reports, decision table | `sim.g0` (`python -m sim.g0.run`), specification [sim/g0/SPEC.md](../../sim/g0/SPEC.md) | exists; prior error model only; never run on R |
+| Simulator: world, episodes, B3, B5, B5p, scoring, variants, reports, decision table | `sim.g0` (`python -m sim.g0.run`), specification [sim/g0/SPEC.md](../../sim/g0/SPEC.md) | exists; prior error model, or a `measured_errors.json` read with `--errors`; never run on R |
 | Pre-registration guard | `sim.g0.config.check_prereg`, runner flag `--confirm-prereg` | exists |
 | Decision table, override, NIS screen | `sim.g0.decision` (`decide`, `override_fires`, `nis_screen`) | exists |
-| Measured errors as simulator input (bootstrap of the days 5-8 measurements) | none | planned (SPEC.md "Deferred") |
+| Measured errors as simulator input (bootstrap of the days 5-8 measurements) | `sim.g0.measured` (`load_measured`, `measured_dict`, `write_measured`, `MeasuredErrors.sim_config`), runner flag `--errors`; `calib.json` field `covariance.bootstrap_samples` | exists (ADR-070 D12); tested on synthetic files only |
+| Glue that writes `measured_errors.json` from `calib.json`, the FK tier-0 result, the latency estimate and the G depth points | none | planned (outside the code hash) |
 | Inflation step (rescale and re-run) | knobs `ErrorConfig.g_depth_a/b`, `g_scale`, `scale` | planned as automation; manual until then |
 | SO-101 kinematics, nominal D405 mount, look-at IK | `dpt.platform.so101`, [hardware/so101/mount_d405.yaml](../../hardware/so101/mount_d405.yaml) | exists (nominal X is est.) |
 | Pre-poses, approach paths, reach study | `dpt.platform.reach` (`python -m dpt.platform.reach`) | exists; the CLI uses the nominal X (an option for a measured X is planned) |
@@ -91,26 +92,55 @@ Nothing below has run on hardware. "Exists" code is unit-tested on synthetic or 
 | Recorded calibration frames to `CalibData` (detection per frame, pose bookkeeping) | `dpt.platform.calib.boards.detect_board`, `solve_pnp` exist | glue planned |
 | Intrinsics held-out check | board detection exists | planned |
 | M0.4-a motion-correlation latency; joint read rate (M0.4-f) | none | planned |
-| G fruit-centroid depth σ | none | planned; the procedure is not fixed ([O11a](#owner)) |
+| G fruit-centroid depth σ | none | planned; the procedure is pre-registered under [O11a](#owner) (the draft proposes a default) |
 | D405 envelope, 3 speeds x 2 distances | none | planned |
-| Arm controller: speed limits, step clips, keep-out boxes, watchdog, rest pose, event marks | none | planned |
+| Arm controller: speed limits, step clips, keep-out boxes, heartbeat watchdog, rest pose, event marks | none | planned |
 | V1 capture, tag survey, GT board pose | `detect_board`, `solve_pnp` exist | planned |
 | Click annotation with SAM 2.1 refinement | none | planned; SAM 2.1 not installed |
 | Real-data replay of B3, B5 and B5p; NIS of real residuals | simulator baselines, `dpt.prior`, `dpt.assoc` exist | adapter planned |
 | DROID check | none | planned |
 | CI running the sanity tests | none (no `.github/`) | planned |
+| G0 kinematic dry run of new motions on the pinned URDF (README §17): joint limits, keep-out boxes, minimum height | `dpt.platform.so101` (`fk`, `within_limits`); `dpt.platform.reach.plan_approach` checks joint limits and a 0.02 m height floor (est.) along approach paths | partly exists; the keep-out-box check and a minimum-height check over whole trajectories are planned |
 | MuJoCo dry run of new motions | none | planned (WP1.10) |
 
-The analysis-code hash that the tag records (`python -m sim.g0.run --code-hash`) covers
-`sim/g0/*.py`, `sim/g0/conf/*.yaml` and `dpt/**/*.py`. Any later change in `dpt/`, including a
-capture, recorder or calibration fix during bring-up, changes it. Decide how to handle this before
-the tag ([O12](#owner)).
+The analysis-code hash that the tag records (`python -m sim.g0.run --code-hash`) covers the
+simulator's import closure inside the repository and the data files it reads (ADR-070 D11):
+`sim/__init__.py`, `sim/g0/*.py`, `dpt/__init__.py`, `dpt/core/*.py`, `dpt/prior/*.py`,
+`dpt/assoc/*.py`, `dpt/platform/__init__.py`, `dpt/platform/so101.py`, `dpt/platform/reach.py`,
+`hardware/so101/so101_new_calib.urdf`, `hardware/so101/mount_d405.yaml`,
+`hardware/so101/README.md` and `sim/g0/conf/*.yaml`. Capture, recorder, calibration and CLI fixes
+(`dpt/platform/capture`, `recorder`, `calib`, `dpt/cli`) leave it unchanged.
+`tests/sim/test_run.py` fails if a run imports or reads a repository file outside it
+([O12](#owner)).
+
+**Runner behaviour (`python -m sim.g0.run`).**
+
+- `--errors <path>` works only with the default `--config prior`. With `--config zero_noise`,
+  `--config huge_axial` or `--bench` the runner stops with a message and exit code 1; a missing
+  or malformed file stops with "--errors <path>: <reason>" and exit code 1.
+- A plan with a cell whose σ_z^G is not above the G depth floor a of σ_z(D) = a + b D^2 (a
+  measured a can exceed a planned level, e.g. the 15 mm level of the 15-35 mm variant) stops
+  before the guard and before any process starts, with "--errors <path>: the G depth model
+  cannot reach sigma_z^G in ..." and exit code 1.
+- Every run of R (the default grid), with or without `--errors`, prints "refused: ..." and exits
+  with code 2 unless `--confirm-prereg` is given and an annotated `prereg/g0` tag exists.
+- `summary.json` meta holds "errors" (status, sha256, path, stds, latency, G depth fit),
+  "error_model", "code_sha256", "code_sha256_globs" and the "python", "numpy", "scipy" and
+  "pyyaml" versions ("matplotlib" with `--png`); path arguments are recorded as
+  repository-relative paths or file names. With an error file the variant configuration hashes
+  differ from the prior ones.
+- The runner computes a decision only for the base 45-cell grid in R: provisional under the prior
+  model; not provisional with a file of status "measured" (`decision.error_model` names the
+  file); never for a "synthetic" file.
+- B5 is tuned once per σ_z^G level, speed and wrist sensor, pooled over ρ (ADR-070 D3). The
+  console prints a `B5_cell` diagnostic line (per-cell tuning) under each variant, and the
+  output `README.txt` states that it never enters W* or the decision.
 
 ## <a name="days-m21-0"></a>3. Days -21 to 0: order, then prepare while parts ship
 
 README §9 row "-21 to 0": *while parts ship: simulator skeleton, capture layer with metadata
-checks, joint BA with bootstrap tested on recorded sample data, sidecar-only recorder.* Output:
-*code ready before hardware arrives.*
+checks, joint BA with bootstrap, tested on synthetic sessions until recordings exist, sidecar-only
+recorder.* Output: *code ready before hardware arrives.*
 
 ### 3.1 Day -21: order the G0 kit (WP0.1)
 
@@ -144,29 +174,41 @@ are excluded. Only the SO-101 parts total (229.88 USD) is verified.
       The CLI equivalents are allowed before the tag:
       `.venv/bin/python -m sim.g0.run --config zero_noise` and `--config huge_axial` (`--n` and
       `--tune-n` shrink a quick check); the runtime benchmark outside R is `--bench`.
+- [ ] Measured-error input (exists; ADR-070 D12): dry-run the error-file path outside R with the
+      synthetic example,
+      `.venv/bin/python -m sim.g0.run --errors tests/sim/data/measured_errors_synthetic.json --rho 3.0 4.0 --sigma-mm 20 25 30 --speed 0.05 0.10 0.20 --n 1000 --tune-n 1000`.
+      Its outputs are labelled as a synthetic error file (sha256 `d6498b8c102d`...), not measured
+      on the robot, and say "decision not computed".
 - [ ] Capture layer and recorder (exist): exercise them with fake devices,
       `.venv/bin/python -m dpt.cli.record --fake` (exit code 0), and check that the faults fire,
       `.venv/bin/python -m dpt.cli.record --fake --fake-faults drops,usb2,clock_step` (exit code 1).
 - [ ] Joint BA with bootstrap (exists): `.venv/bin/python -m dpt.platform.calib --out <scratch>/calib.json`
-      runs the synthetic demo. README asks for a test on recorded sample data; none exist, so the
-      first real session (days 5-7) is its first real test. Say so in the memo.
+      runs the synthetic demo. README §9 has it tested on synthetic sessions until recordings
+      exist, so the first real session (days 5-7) is its first real test. Say so in the memo.
 - [ ] Planned code, ordered by the day that needs it; each item must exist and be tested with
       fake or synthetic data before that day:
   - day 5: LeRobot joint reader with request and response times; arm controller with speed
     limits, joint and end-effector step clips, keep-out boxes, heartbeat watchdog, rest pose and
-    event marks; recorded-frames-to-`CalibData` glue; intrinsics check; M0.4-a estimator; G depth
+    event marks; the kinematic dry-run check of planned trajectories (keep-out boxes, minimum
+    height; README §17); recorded-frames-to-`CalibData` glue; intrinsics check; M0.4-a estimator; G depth
     σ script; FK pose capture; envelope script;
   - day 8: DROID tool;
   - day 9: V1 capture, tag survey, V1-to-G calibration, GT board pose; reach check with a measured X;
   - day 12: click tool with SAM 2.1 refinement; real-data replay of B3, B5 and B5p; NIS;
-  - days 13-14: measured-error loader for the simulator; inflation procedure.
+  - days 13-14: glue that writes `measured_errors.json` from `calib.json`, FK tier 0, the
+    latency estimate and the G depth points (the loader and `--errors` exist); inflation
+    procedure.
 
-  The analysis items (replay, NIS, inflation, measured-error loader) change the decision, so
-  they should exist before the tag ([O12](#owner)).
+  The measured-error input exists before the tag (ADR-070 D12). The other analysis items
+  (replay, NIS, inflation) change the decision too: their definitions are pre-registered under
+  [O11e-f](#owner), and their code is written before day 12, outside the code hash
+  ([O12](#owner)).
 - [ ] Rig plan (runbook proposal): a sketch of the table with the robot base clamped, the plant
-      0.25-0.30 m in front of the base along +x_B, G pitched down 20-35 deg and 45-90 deg in
-      azimuth away from the W approach direction, the anchor board fixed to the table, visible to G
-      and reachable by W (README §5 placement), V1 behind the plant, the taped robot zone, the drop
+      0.25-0.30 m in front of the base along +x_B, G pitched down 20-35 deg and to the side of the
+      W approach so that the angle between the W viewing ray at handoff and the G optical axis is
+      about 40-80 deg (G is then about 40-110 deg in azimuth from the W approach direction, P5-P95
+      of the simulated scenes, est.), the anchor board fixed to the table, visible to G and
+      reachable by W (README §5 placement), V1 behind the plant, the taped robot zone, the drop
       zone and the cable routes.
 - [ ] Reach study with the nominal mount (WP0.3; exists): `.venv/bin/python -m dpt.platform.reach`
       (defaults: plant points at x = 0.25, 0.275 and 0.30 m, heights 0.05-0.25 m, 2,000 viewing
@@ -189,13 +231,15 @@ the committed code, [DEVIATIONS.md](../../DEVIATIONS.md) (empty template).
 
 **Steps (owner).**
 
-- [ ] Settle the draft's open items (its §10) and the real-data items of [O11](#owner); record each
-      answer in the draft.
-- [ ] Decide the code-hash scope ([O12](#owner)).
+- [ ] Accept ADR-070 with the draft ([O10](#owner)) and settle the draft's open items (its §10.2:
+      the W*_prop cap, the acceptance of ADR-070, and the real-data items of [O11](#owner)); record
+      each answer in the draft.
+- [ ] Code-hash scope: decided (ADR-070 D11, [O12](#owner)); nothing to choose.
 - [ ] Commit the code; run `.venv/bin/python -m pytest`; every test passes.
 - [ ] Fill in the freeze identifiers from the committed tree: `sha256sum sim/g0/SPEC.md`,
       `SimConfig().generation_hash()` and `.venv/bin/python -m sim.g0.run --code-hash`.
-- [ ] Change the draft's status line from draft to frozen in the same commit.
+- [ ] Change the draft's status line from draft to frozen, and the status of ADR-070 in README §19
+      (English and Chinese) from proposed to accepted, in the same commit.
 - [ ] Create the annotated tag on that commit (signed if a key is set up) and push it:
       `git tag -a prereg/g0 -m "<summary, code hash, configuration hash>"`, then
       `git push origin prereg/g0`. Pre-registration tags are never moved (README §12).
@@ -205,7 +249,8 @@ the committed code, [DEVIATIONS.md](../../DEVIATIONS.md) (empty template).
 **The guard.** The runner refuses every cell with ρ < 3 and realistic noise (all of R) unless
 `--confirm-prereg` is given and `git tag -l prereg/g0` lists the tag; generation re-checks that
 `prereg/g0` is an annotated tag (a lightweight tag does not unlock it). Allowed without the tag:
-ρ ≥ 3 cells, `--config zero_noise`, `--config huge_axial`, `--bench` and `--code-hash`. Never work
+ρ ≥ 3 cells (with or without `--errors`), `--config zero_noise`, `--config huge_axial`, `--bench`
+and `--code-hash`. An error file is realistic noise, so R stays refused with `--errors` too. Never work
 around the guard (for example by editing it or the cells): such a run would break the
 pre-registration.
 
@@ -229,15 +274,18 @@ assembled in parallel.* Output: *maps under a prior error model.*
       projected from benchmarks outside R on the 4-core development container, SPEC.md
       "Runtime"; the cost inside R may differ). Outputs go to
       `sim/g0/out/<UTC stamp>/` (ignored by git): summaries (JSON and CSV), `cell_results.json`,
-      PNG maps and the run metadata (code hash, git head, whether the tag was listed).
+      PNG maps, the pooled B5 tuning curves (`b5_tuning.csv`), the per-cell diagnostic `B5_cell`
+      (`b5_tuning_cell.csv`; never used for W*) and the run metadata (code hash, git head,
+      whether the tag was listed, library versions).
 - [ ] Label every output "prior error model (est.), provisional". These are not the decision maps:
       the decision uses the measured errors (days 13-14).
 - [ ] Read the error-term shares of tr S (runbook proposal): they show which measurement of days
       5-7 matters most.
 
-**Acceptance.** The sanity tests pass in the tagged commit: zero noise gives WTR = 0 (exact for B5
-and B5p; B3 can still err at its lock frame, g0_draft §10 item 3); huge axial noise with the twins
-separated in depth drives WTR toward 50 %. The WP0 definition of done asks for them in CI (CI is
+**Acceptance.** The sanity tests pass in the tagged commit (README §9, ADR-070 D2): zero noise
+gives WTR = 0 for B5 and B5p; B3, which has no gate, errs at zero noise only when the target is
+undetected or partly occluded at its lock frame; huge axial noise with the twins separated in
+depth drives WTR toward 50 %. The WP0 definition of done asks for them in CI (CI is
 planned, [O14](#owner)).
 
 ### 5.2 Assembly (WP0.4), unpowered
@@ -272,12 +320,19 @@ sidecars for the 20 approaches; e-stop, limits and a checklist before first moti
 **Safety for all of days 5-11:** the pre-session checklist at the start of every session; ≤ 0.3 m/s
 everywhere, ≤ 0.1 m/s within 0.1 m of the plant, ≤ 0.05 m/s for the first runs of any new trajectory
 family; first runs with the plant (layout) removed and two people present, one at the e-stop
-(README §17). Every stop, near miss or damage goes into the safety log in `docs/safety/`.
+(README §17). G0 rule (README §17): new motions are first dry-run kinematically on the pinned URDF
+(joint limits, keep-out boxes, minimum height); scripted motion waits for the heartbeat watchdog,
+and until it exists the arm moves only by teleoperation with the leader arm, with the e-stop
+manned. The latency excitation (6.6), the envelope runs (6.9) and the approaches ([§9](#days-10-11))
+are scripted, so the watchdog is needed by day 5; calibration and FK poses can be reached by
+teleoperation (runbook proposal). Every stop, near miss or damage goes into the safety log in
+`docs/safety/`.
 
 ### 6.1 First powered motion (WP0.4)
 
 - [ ] Sign the M0.8 lite checklist with the second person present.
-- [ ] First powered motion with the layout absent, two people, ≤ 0.05 m/s.
+- [ ] First powered motion with the layout absent, two people, ≤ 0.05 m/s; by teleoperation with
+      the leader arm unless the watchdog exists (README §17).
 - [ ] Check the joint mapping: LeRobot joint readings against URDF q (sign and zero) at a few poses
       at low speed. IK, FK error and the simulator use URDF radians (README §4); the mapping is
       UNVERIFIED until this check.
@@ -328,6 +383,13 @@ family; first runs with the plant (layout) removed and two people present, one a
       `.venv/bin/python -m dpt.cli.record --seconds 20 --wrist-serial <s> --global-serial <s> --joints none`
       (exit codes: 0 intact and every gating check passed, 1 a gating check failed, 3 integrity
       failed, 4 the recording could not run). Repeat with the joint reader once it exists.
+- [ ] G colour resolution (README §5: decided on day 5 from the measured encode rate): in the
+      test episode's `manifest.json`, `writer.encoder_waits` > 0 means PNG encoding fell behind
+      the cameras, and the `counter_gaps` check shows any frame drops. Keep the default
+      `--global-color 1920x1080@30` only if both stay clean (more `--workers` may help);
+      otherwise record G colour at a smaller `--global-color` mode. Note the choice and the
+      measured size per minute with the day-5 reports, and check the disk sizes of README §5
+      against it.
 
 **Acceptance (README §5, provisional).** The D405 and G enumerate as USB 3.x; per-frame metadata
 present (RealSense: frame counter, frame timestamp, sensor timestamp, actual exposure); expected
@@ -347,14 +409,16 @@ achievable joint read rate (a README §19 open question).
 
 ### 6.5 Joint BA: X, Y and their covariance (M0.3)
 
-- [ ] G at placement 1 (0.6 m; pitched down 20-35 deg; 45-90 deg in azimuth away from the W approach
-      direction). Anchor board fixed to the table.
+- [ ] G at placement 1 (0.6 m; pitched down 20-35 deg; to the side of the W approach, about
+      40-80 deg between the W viewing ray at handoff and the G optical axis, README §5). Anchor board
+      fixed to the table.
 - [ ] Record calibration poses: ≥ 20 W views of the anchor and ≥ 12 G views of the flag (G0-lite),
       plus static G views of the anchor; spread the poses over the workspace and reach them from
       both directions of each joint (they are reused for FK in 6.8).
 - [ ] Fit with `dpt.platform.calib.calibrate` (exists; synthetic-tested; the glue from recorded
       frames is planned): 60 / 40 pose split, n_boot = 200; write `calib.json` (status measured,
-      URDF sha256, code commit).
+      URDF sha256, code commit, and the transformed bootstrap replicates
+      `covariance.bootstrap_samples` that the measured-error file needs).
 - [ ] Repeat at every G placement used later (1.5 m; 2.0 m if added): Y = T_G_B changes whenever G
       moves. Test flag detection at 1.5 m first; it is marginal with the default flag size
       (UNVERIFIED, `boards.py`).
@@ -365,13 +429,15 @@ achievable joint read rate (a README §19 open question).
 **Acceptance (README §5, provisional).** FK-free loop through the G anchor board ≤ 0.5 px;
 held-out / training RMS ≤ 1.2; Tsai, Park, Daniilidis, Shah, Li and BA agree within 0.5 deg and
 3 mm; bootstrap 95 % half-width X ≤ 2 mm and 0.3 deg, Y ≤ 3 mm and 0.2 deg; Gauss-Newton cross-check
-trace ratios within 0.5-2 (else the bootstrap covariance is scaled); Δq kept only if it cuts the
+trace ratios within 0.5-2 (else the bootstrap covariance is scaled up by the larger ratio, never
+down; then the Gauss-Newton floor and the small-sample factor, ADR-071 E3); Δq kept only if it cuts the
 held-out error by ≥ 10 %; chain prediction of held-out anchor corners in W reported (median, P95).
 
 ### 6.6 W latency by motion correlation (G0-lite, M0.4-a)
 
 - [ ] Sinusoidal joint excitation (0.2-2 Hz, peak about 0.3 m/s) with W on the anchor board. It is a
-      new trajectory family: first runs at ≤ 0.05 m/s, then raise the amplitude.
+      new trajectory family and scripted motion (needs the heartbeat watchdog, README §17): first
+      runs at ≤ 0.05 m/s, then raise the amplitude.
 - [ ] Per-frame PnP against the chain prediction on a 1 ms grid over [-50, 150] ms, golden-section
       refinement and a moving-block bootstrap CI give δ_W; per-frame offsets give
       σ_δ = 1.4826 MAD (an upper bound, M0.4-c). Code planned (capture, recorder, PnP and FK exist).
@@ -386,7 +452,8 @@ jitter is large, README §5 lists the remedies.
       decides where G stands for the 16 approaches in R. Runbook proposal: artificial fruit on a
       printed jig at known positions relative to the anchor board; G mask centroid and robust depth
       over many frames; report the along-ray error against the board-derived reference (RMSE) and
-      the frame-to-frame σ separately.
+      the frame-to-frame σ separately (the draft's proposed default, g0_draft §10.2 item 3a). The
+      two values become `g_depth.points` of the measured-error file.
 - [ ] Apply the README §9 rule: G stands for the R approaches at the distance whose σ is 20-30 mm
       (1.5 m expected); if σ at 1.5 m is below 20 mm, a D = 2.0 m level is added to G0 and to the
       `lab_v1` D levels. Code planned.
@@ -395,7 +462,9 @@ jitter is large, README §5 lists the remedies.
 
 - [ ] About 50 static poses (G0-lite: 40-60), reached from both directions of every joint; wrist
       pose measured FK-free (inside-out: anchor seen by W and G; outside-in: flag seen by G).
-- [ ] `dpt.platform.calib.fk_tier0_from_measurements` (exists) gives Σ_FK with its PSD check.
+- [ ] `dpt.platform.calib.fk_tier0_from_measurements` (exists) gives Σ_FK with its PSD check
+      (centred Y term by default, ADR-071 E4); keep `FKTier0.Sigma_FK_psd` (W frame) and the X it
+      was computed with for the measured-error file.
       Compute η_FK and the FK r95 at W for the Lite 6 trigger (A) (definitions in README §5; script
       planned).
 
@@ -413,7 +482,9 @@ host, kernel, SDK and firmware versions (also in each manifest).
 
 **Outputs.** Σ_X, Σ_Y with their cross block (bootstrap); the tier-0 FK covariance Σ_EE, which
 stands in for Σ_q at G0 (G0-lite: "a tier-0 FK model"); δ_W, σ_δ; G depth σ at 0.6 and 1.5 m;
-the load-check verdict; the envelope table.
+the load-check verdict; the envelope table. These are the inputs of `measured_errors.json`: the
+bootstrap replicates in `calib.json`, `FKTier0.Sigma_FK_psd` with its X, the standard error of
+δ_W (offset) and σ_δ (jitter), and the G depth σ points ([§11](#days-13-14)).
 
 ## <a name="day-8"></a>7. Day 8: DROID check and the day-8 rule (WP0.8, could)
 
@@ -433,7 +504,8 @@ variant.*
 
 **Day-8 checkpoint.** Is the G0-lite list complete? If the SO-101 errors are not measured by day 8,
 the decision is taken on the prior error model, labelled provisional and re-decided once measured
-(README §9; `DecisionInputs.errors_measured_by_day8`).
+(README §9; `DecisionInputs.errors_measured_by_day8`). In the runner only an error file of status
+"measured" sets that input; the synthetic example never does.
 
 ## <a name="day-9"></a>8. Day 9: layouts and ground truth (WP0.9)
 
@@ -488,11 +560,13 @@ target of each approach, their order; `calib.json` for each G placement; the lay
       centre; the click time is t_sel).
 - [ ] Plan the approach with `dpt.platform.reach.plan_approach` (exists): from an IK-feasible
       pre-pose with the target in the W field of view to the pre-grasp stop (the simulator's 0.15 m
-      standoff unless [O11d](#owner) sets another), aimed at the G estimate; check joint limits
-      minus 5 deg, keep-out boxes and the minimum height before execution.
+      standoff unless [O11d](#owner) sets another), aimed at the G estimate; dry-run it
+      kinematically before execution (README §17): joint limits minus 5 deg, keep-out boxes and the
+      minimum height.
 - [ ] The first run of each new trajectory family runs with the layout removed, at ≤ 0.05 m/s, two
       people present.
-- [ ] Execute and record G, W, V1, joints and events (approach executor and V1 capture planned).
+- [ ] Execute (scripted motion: needs the heartbeat watchdog, README §17) and record G, W, V1,
+      joints and events (approach executor and V1 capture planned).
       The gripper stays open; no contact; stop at pre-grasp.
 - [ ] Integrity checks after every episode; exclude an approach only for a pre-registered reason
       ([O11h](#owner)), decided from hardware logs before any replay.
@@ -536,7 +610,9 @@ residuals against the simulator's S; inflation rule.* Output: *real counts, cali
       robot-error covariances by one common factor taken only from the 4 near-range controls and
       static-arm frames where the ledger term is ≤ 20 % of tr S; re-run the maps; report both
       factors and both map versions. Not automated yet (planned); the knobs exist
-      (`ErrorConfig.g_depth_a/b` or `g_scale` for G, `ErrorConfig.scale` for the robot).
+      (`ErrorConfig.g_depth_a/b` or `g_scale` for G, `ErrorConfig.scale` for the robot), and the
+      draft proposes running the inflated version from a rescaled second `measured_errors.json`
+      ([O11f](#owner)).
 
 **Record.** Clicks, SAM 2.1 masks and ID labels; replay outputs per baseline; real counts; the 20
 NIS values and their mean; inflation factors if any.
@@ -547,18 +623,26 @@ README §9 row "13-14": *final maps under measured errors, all robustness varian
 20 s video of a wrong-twin event (or the closest near-miss), 5 slides, memo tagged
 `g0/decision`.* Output: *decision.*
 
-- [ ] Load the measured errors of days 5-8 into the simulator as pre-registered (X and Y jointly
-      from the bootstrap; the FK residual net of X, Y and measurement noise; latency offset per
-      episode and jitter per frame; the measured G depth σ). Loader planned.
-- [ ] Run every variant: `.venv/bin/python -m sim.g0.run --variant all --png --confirm-prereg` with
-      the measured-error configuration (option planned); add the inflated version if the NIS screen
-      failed.
+- [ ] Write `measured_errors.json` (status "measured") from the days 5-8 measurements with the
+      glue (planned; outside the code hash), as pre-registered (g0_draft §6.2, ADR-070 D12);
+      `sim/g0/measured.py` validates it:
+  1. build it with `sim.g0.measured.measured_dict(status="measured", xy_bootstrap=read_calib_json(p).bootstrap_samples[:, :12], fk_covariance=fk.Sigma_FK_psd, fk_frame="W", T_E_W=<calib X>, offset_sigma_s=..., jitter_sigma_s=..., g_depth_points=[[0.6, s1], [1.5, s2]], source={...})`,
+     with `source` holding ids and the sha256 of the inputs, no names;
+  2. write it with `write_measured(path, doc)` and archive that exact file: its sha256 fixes every
+     random stream;
+  3. check `MeasuredErrors.summary()` (stds in mm and deg, largest X-Y correlation, latency in ms,
+     G depth fit in mm);
+  4. check that every grid σ level exceeds the fitted floor a.
+- [ ] Run every variant:
+      `.venv/bin/python -m sim.g0.run --variant all --png --confirm-prereg --errors <path>/measured_errors.json`;
+      add the inflated version if the NIS screen failed.
 - [ ] Apply the table with `sim.g0.decision.decide(DecisionInputs(...))`: W* of the base grid, W* of
       every variant, W*_prop, the real checks (`RealChecks`: wrong twins of B3 and of B5 among the 16
       approaches in R, wrong twins among the controls), whether the errors were measured by day 8,
       and the hardware checks (`HardwareChecks`: η_FK, FK r95, d_min; the contact error as decided
-      under [O11g](#owner)). The runner's own summary computes only the provisional, simulator-only
-      decision.
+      under [O11g](#owner)). The runner's own summary computes only the simulator part: provisional
+      under the prior model, not provisional with a file of status "measured" (the runner cannot
+      check the day-8 timing); the real checks and the hardware checks are added here.
 - [ ] Write the memo `docs/gates/G0.md` (README §18 and the WP0 definition of done): the
       pre-registered question and criteria; the evidence (tags, runs and their code hashes, data
       paths); the outcome; the robustness verdict; the hardware-branch check; the provisional flag;
@@ -593,12 +677,15 @@ at GO-marginal is an open charter question (README §19), so the rule itself is 
 | Hardware branch (independent) | README §5 Lite 6 trigger (A) or (B), evaluated on the G0 measurements | evaluate the Lite 6 upgrade (README §5) |
 | Provisional (independent) | SO-101 errors not measured by day 8 | decide on the prior error model, label it provisional, re-decide once measured |
 
-- **Robust:** every variant lands on the same side of τ: errors x0.75 and x1.25; ρ ranges 1.0-1.5
-  and 1.0-2.5; σ range 15-35 mm; approach angle uniform 0-90 deg; Gaussian vs Student-t
-  (4 degrees of freedom) errors; RGB-only wrist. W* is also reported by approach-angle band.
+- **Robust:** every variant lands on the same side of τ: robot-side errors x0.75 and x1.25; ρ
+  ranges 1.0-1.5 and 1.0-2.5; σ range 15-35 mm; approach angle uniform 0-90 deg; Gaussian vs
+  Student-t (4 degrees of freedom) errors; RGB-only wrist. W* is also reported by approach-angle
+  band. Every variant must be computed, and a missing one means not robust (ADR-070 D10).
 - **Override:** if the best of B3/B5 makes ≥ 3 wrong-twin errors among the 16 real approaches in R,
   the outcome is at least GO-marginal whatever the simulator says (at a true WTR of 2.5 %,
-  P(≥ 3 of 16) = 0.0069). The override can only upgrade.
+  P(≥ 3 of 16) = 0.0069). The override can only upgrade. "The best of B3/B5" is the smaller of the
+  two real wrong-twin counts (ADR-070 D10). W*, the robust flag and the override read B3 and the
+  pooled B5, never the diagnostic `B5_cell`.
 - **Zero errors prove little:** 0 of 16 has probability 0.67 at 2.5 %, so the simulator carries that
   case.
 - **Controls:** any wrong twin among the 4 controls points to a pipeline bug and is investigated
@@ -619,8 +706,10 @@ at GO-marginal is an open charter question (README §19), so the rule itself is 
   written before any analysis that uses it (README §18). Where it affects a reported number, both
   results are reported (README §8; g0_draft §13).
 - Examples: a changed frozen value or SPEC.md entry; any change of the configuration hash or the
-  code hash (including a bring-up fix in `dpt/` unless [O12](#owner) narrows the hash); replay or
-  NIS settings that differ from the pre-registered ones; an exclusion for a reason that was not
+  code hash (a fix inside the simulator's import closure; calibration, capture, recorder and CLI
+  fixes leave the code hash unchanged, ADR-070 D11); a measured-error file built by another
+  procedure than the pre-registered one; replay or NIS settings that differ from the
+  pre-registered ones; an exclusion for a reason that was not
   pre-registered; a tail model other than Student-t with 4 degrees of freedom after the DROID
   check; an inflation that departs from the rule.
 - Not deviations: applying a pre-registered conditional as written (for example adding D = 2.0 m
@@ -644,7 +733,7 @@ a second copy and verify it against the manifests (the backup disk is a WP1 item
 | Day 9 | layout files; V1 surveys; V1-to-G calibration; GT board pose; reach and angle checks; photos | `dpt-data/sidecar/layouts/` | planned |
 | Days 10-11 | 20 episode folders; approach log; integrity results; safety log | `dpt-data/sidecar/episode-NNNNNN/`; safety log in `docs/safety/` (public, no names) | recorder (exists); executor planned |
 | Day 12 | clicks, masks, ID labels; replay outputs; real counts; NIS; inflation factors | `dpt-data/sidecar/annotations/` | planned |
-| Days 13-14 | final simulator outputs (both versions if inflated); decision record (`Decision.as_dict()`); memo, video, slides | `sim/g0/out/<stamp>/`; memo `docs/gates/G0.md` (public) | `sim.g0.run`, `sim.g0.decision` (exist) |
+| Days 13-14 | `measured_errors.json` (archived; its sha256 goes into the memo); final simulator outputs (both versions if inflated); decision record (`Decision.as_dict()`); memo, video, slides | `dpt-data/sidecar/`; `sim/g0/out/<stamp>/`; memo `docs/gates/G0.md` (public) | `sim.g0.measured`, `sim.g0.run`, `sim.g0.decision` (exist); glue planned |
 
 No people in any camera view (README §17): the second person stands outside the camera views, and
 frames with a person are not used in public material.
@@ -660,9 +749,10 @@ Agents never change git state: every commit, tag and push below is the owner's.
 - **O2.** 7.4 V or 12 V servos (README §19).
 - **O3.** G camera: D435i (primary, ADR-026) or Gemini 336 (README §19).
 - **O4.** V1 model (about 1080p at ≤ 0.5 m, README §7); V2 waits for WP1.
-- **O5.** Open point, not to be resolved silently: WP0.1 lists a PCIe USB 3 card, the G0 kit names a
-  laptop with USB 3. G0 needs the D405 and the G camera on separate USB 3 controllers. Check the
-  laptop (§6.3 commands) or use a desktop with the card; record which and why.
+- **O5.** Open question (README §19, "Before ordering parts"): a laptop with separate USB 3
+  controllers or a desktop with the PCIe card for G0. G0 needs the D405 and the G camera on separate
+  USB 3 controllers. Check the laptop (§6.3 commands) or use a desktop with the card; record which
+  and why.
 - **O6.** Lead times and a D405 fallback (README §19, risk R4); hedges: 2 spare servos, the 32x32
   UVC module, a spare D405.
 - **O7.** The artificial fruit set and its d_min (README §19); the Lite 6 trigger (A) uses
@@ -673,10 +763,15 @@ Agents never change git state: every commit, tag and push below is the owner's.
 
 **Before the tag (day 0)**
 
-- **O10.** Settle the open items of [docs/prereg/g0_draft.md](../prereg/g0_draft.md) §10: the
-  W*_prop cap, the joint-compatibility variant of B5, the B3 lock frame, the B5 tuning guard, the
-  stage-1 inputs, the measured-error loader and the freeze identifiers.
-- **O11.** Pre-register the real-data details that the README leaves open:
+- **O10.** Accept ADR-070 (README §19, proposed) together with
+  [docs/prereg/g0_draft.md](../prereg/g0_draft.md). Its §10.1 records the decisions D1-D12 (B3
+  lock frame, B5 tuning pooled over ρ with the `B5_cell` diagnostic, B5p first order, no
+  joint-compatibility variant, error variants, prior model, scene, decision readings, freeze
+  mechanics, measured-error input) and ADR-071 E1-E4. Still open (its §10.2): the W*_prop cap
+  (recommendation: keep it off), the acceptance of ADR-070 as a whole with four implementation
+  readings, and the real-data details of O11.
+- **O11.** Pre-register the real-data details that the README leaves open (the draft's §10.2
+  item 3 proposes a default for each):
   - a. how the G fruit-centroid depth σ is measured on days 5-7 (it decides the R distance of G
     and the 2.0 m fallback);
   - b. the 2 approach speeds (from 0.05, 0.10 and 0.20 m/s);
@@ -691,23 +786,25 @@ Agents never change git state: every commit, tag and push below is the owner's.
   - g. how trigger (B) is handled at G0, which has no contact;
   - h. the exclusion reasons for real approaches (README §8 lists GT failure, hardware fault and
     an unrelated safety stop).
-- **O12.** Code-hash scope: `--code-hash` covers `dpt/**/*.py`, so either narrow it to the analysis
-  code before the tag, or log every later capture, recorder or calibration fix in `DEVIATIONS.md`
-  with its expected nil effect on W*. Decide too whether the analysis code that does not exist yet
-  (measured-error loader, real-data replay, NIS, inflation) is written before the tag (preferred)
-  or after it, under definitions frozen in prose.
+- **O12.** Resolved by ADR-070 D11: the code hash covers the simulator's import closure and the
+  data files it reads; bring-up fixes in capture, recorder, calibration or CLI code do not change
+  it. The measured-error input exists before the tag (ADR-070 D12). The glue that writes the file
+  and the replay, NIS and inflation code are written during G0 under the definitions of
+  [O11](#owner), outside the hash, and their commits are cited in the memo.
 - **O13.** Commit, run the tests, create and push the annotated tag `prereg/g0` ([§4](#day-0)).
 - **O14.** Repository setup: CI so that the sanity tests run in CI (WP0 definition of done);
   visibility (public until made private); branch rules.
 - **O15.** Dependencies (README §12; `pyproject.toml` belongs to the owner): LeRobot at a pinned
-  commit (arm I/O, teleoperation, joint reader); SAM 2.1 for day 12 (Apache-2.0); MuJoCo if dry
-  runs are kept for G0.
+  commit (arm I/O, teleoperation, joint reader); SAM 2.1 for day 12 (Apache-2.0); MuJoCo for the
+  WP1.10 harness (at G0 the dry run is kinematic, README §17).
 
 **Before the first powered motion (day 5)**
 
-- **O16.** Arrange the second person; sign the M0.8 lite checklist; decide in writing whether G0
-  waits for the controls that do not exist yet (MuJoCo dry run, WP1.10; the software heartbeat
-  watchdog) or uses the substitutes listed in the checklist.
+- **O16.** Arrange the second person; sign the M0.8 lite checklist. README §17 fixes the G0
+  substitutes: a kinematic dry run on the pinned URDF instead of the MuJoCo dry run (WP1.10), and
+  no scripted motion before the heartbeat watchdog exists (until then teleoperation with the
+  leader arm, e-stop manned). Have the watchdog and the keep-out-box check ready by day 5, because
+  the latency excitation, the envelope runs and the approaches are scripted.
 - **O17.** Check whether local lab rules or required training apply where G0 runs; they take
   precedence (README §17).
 

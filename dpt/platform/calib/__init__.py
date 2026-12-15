@@ -5,13 +5,14 @@ README section 5 "Calibration": W views of an anchor ChArUco board on the table 
 ``Y = T_G_B`` and the flag pose in E; G views of the anchor close the loop. OpenCV's
 closed-form solvers initialise one Huber-robust bundle adjustment; covariances come from a
 bootstrap over poses, cross-checked against the Gauss-Newton covariance, and are written to
-``calib.json`` with the X-Y cross block. Two additions to the README rule (see
-:mod:`.bootstrap`): the covariance is never below the Gauss-Newton one in any direction, and
-its excess over it gets a small-sample factor; a synthetic NEES study motivates both.
+``calib.json`` with the X-Y cross block. README section 5 (ADR-071) adds two safeguards after
+the cross-check, which never scales the bootstrap down (see :mod:`.bootstrap`): the covariance
+is never below the Gauss-Newton one in any direction, and its excess over it gets a
+small-sample factor; a synthetic NEES study motivates both.
 
 Status: implemented and tested on synthetic sessions only. No hardware exists and no recording
-has been made, so README section 9's "joint BA with bootstrap tested on recorded sample data"
-is, for now, tested on synthetic data (:mod:`dpt.platform.calib.synthetic`). Board sizes,
+has been made; README section 9 plans the "joint BA with bootstrap, tested on synthetic
+sessions until recordings exist" (:mod:`dpt.platform.calib.synthetic`). Board sizes,
 camera fields of view, corner noise and every synthetic placement are estimates (est.) or
 UNVERIFIED vendor figures.
 

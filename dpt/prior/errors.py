@@ -25,6 +25,9 @@ exactly as in README M2.
 
 Every number in :func:`prior_error_model` is a design-time estimate (est.), to be
 replaced by the G0 day 5-8 measurements; no value is hard-coded in the algorithms.
+:func:`error_model_from_covariances` builds the same tier-0 model from full covariance
+matrices (the measured errors of README section 9, days 13-14; ADR-070 D12, used by
+``sim.g0.measured``): ``Sigma_XY`` with its X-Y cross block and a full ``Sigma_EE``.
 """
 
 from __future__ import annotations
@@ -225,6 +228,83 @@ def prior_error_model(
         Sigma_EE=diag_pose_cov(scale * ee_sigma_t, scale * np.deg2rad(ee_sigma_r_deg)),
         sigma_delta=scale * float(np.hypot(sigma_offset, sigma_jitter)),
         sigma_s=scale * sigma_s,
+        w_depth_sigma=QuadraticDepthNoise(w_depth_a, w_depth_b),
+        kappa_W=kappa_W,
+        sigma_r=sigma_r,
+    )
+
+
+#: Relative tolerance of the symmetry and positive semi-definiteness checks of
+#: :func:`check_covariance` (round-off only; the same level as ``dpt.core.se3.sample_twists``).
+COV_REL_TOL = 1e-9
+
+
+def check_covariance(a: ArrayLike, shape: tuple[int, int], name: str) -> F64:
+    """``a`` as a finite, symmetric, positive semi-definite ``shape`` matrix, symmetrised.
+
+    Asymmetry up to ``COV_REL_TOL`` times the largest absolute entry and eigenvalues down to
+    ``-COV_REL_TOL`` times the largest absolute eigenvalue are accepted as round-off; the
+    result is ``(a + a^T) / 2`` (bit-identical to ``a`` when ``a`` is exactly symmetric).
+    Raises ``ValueError`` otherwise.
+    """
+    m = np.asarray(a, dtype=np.float64)
+    if m.shape != shape:
+        raise ValueError(f"{name} must have shape {shape}, got {m.shape}")
+    if not np.all(np.isfinite(m)):
+        raise ValueError(f"{name} must be finite")
+    scale = float(np.abs(m).max(initial=0.0))
+    if np.abs(m - m.T).max(initial=0.0) > COV_REL_TOL * scale:
+        raise ValueError(f"{name} must be symmetric")
+    sym = 0.5 * (m + m.T)
+    lam = np.linalg.eigvalsh(sym)
+    if lam.size and lam.min() < -COV_REL_TOL * float(np.abs(lam).max()):
+        raise ValueError(f"{name} is not positive semi-definite (min eigenvalue {lam.min():.3g})")
+    return sym
+
+
+def error_model_from_covariances(
+    *,
+    Sigma_XY: ArrayLike,
+    Sigma_EE: ArrayLike,
+    sigma_offset: float,
+    sigma_jitter: float,
+    sigma_s: float = 0.0,
+    det_sigma_px: float = 2.0,
+    w_depth_a: float = 0.5e-3,
+    w_depth_b: float = 20.0e-3,
+    kappa_W: float = 1.0,
+    sigma_r: float = 1.5e-3,
+    scale: float = 1.0,
+) -> ErrorModel:
+    """Tier-0 error model from full covariance matrices (README section 9, days 13-14).
+
+    The measured counterpart of :func:`prior_error_model` (ADR-070 D12): ``Sigma_XY`` is the
+    12 x 12 covariance of ``[xi_X; xi_Y]`` *with* its X-Y cross block (README section 5:
+    the joint bootstrap covariance; ``xi_X`` in W, ``xi_Y`` in B) and ``Sigma_EE`` the full
+    6 x 6 tier-0 flange-twist covariance (right perturbation of ``T_B_E``, twist in E).
+    Latency enters README M2's ``c`` as ``sigma_delta^2 = sigma_offset^2 + sigma_jitter^2``.
+    Both matrices must be finite, symmetric and positive semi-definite
+    (:func:`check_covariance`); they are symmetrised.
+
+    ``scale`` multiplies every robot-side standard deviation (X, Y, FK, latency, depth
+    scale), so the covariances are multiplied by ``scale**2`` (README section 9 robustness
+    variants "errors x0.75 and x1.25", ADR-070 D7). The wrist terms (``det_sigma_px``,
+    ``w_depth_a``, ``w_depth_b``, ``kappa_W``, ``sigma_r``) keep the prior defaults of
+    :func:`prior_error_model` (est.) unless given.
+    """
+    s = float(scale)
+    if not (np.isfinite(s) and s >= 0.0):
+        raise ValueError("scale must be finite and non-negative")
+    stds = (sigma_offset, sigma_jitter, sigma_s, det_sigma_px, sigma_r)
+    if not all(np.isfinite(x) and x >= 0.0 for x in stds):
+        raise ValueError("standard deviations must be finite and non-negative")
+    s2 = s**2
+    return ErrorModel(
+        Sigma_XY=s2 * check_covariance(Sigma_XY, (12, 12), "Sigma_XY"),
+        R_det=np.eye(2) * det_sigma_px**2,
+        Sigma_EE=s2 * check_covariance(Sigma_EE, (6, 6), "Sigma_EE"),
+        sigma_delta=s * float(np.hypot(sigma_offset, sigma_jitter)),
+        sigma_s=s * sigma_s,
         w_depth_sigma=QuadraticDepthNoise(w_depth_a, w_depth_b),
         kappa_W=kappa_W,
         sigma_r=sigma_r,

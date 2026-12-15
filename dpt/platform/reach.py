@@ -3,8 +3,9 @@
 README section 9 (simulator specification): "The wrist starts from an IK-feasible pre-pose
 with the target inside the W field of view and moves to a 0.15 m standoff, aimed at the G
 estimate. Pre-poses are sampled from the reachable set ... with the real mount offset and
-tilt; for the plant at 0.25-0.30 m they lie at most about 0.30-0.40 m from the fruit (est.),
-mostly from above, and the handoff distance is recorded as a factor." WP0.3 (section 11)
+tilt; with the nominal mount and the plant at 0.25-0.30 m they lie 0.17-0.32 m from the
+fruit (est.; 95 % within 0.25 m), mostly from above (about 88 % of reachable views look down,
+est.), and the handoff distance is recorded as a factor." WP0.3 (section 11)
 asks for "IK-feasible pre-poses and the reachable azimuth and elevation spread of wrist views
 per layout position with the real mount"; M0.1 (section 5) repeats the check on the rig.
 
@@ -47,10 +48,10 @@ had distances P5/median/P95/max of 0.15/0.18/0.25/0.33 m (0.2 % beyond 0.30 m), 
 P5/median/P95 of -9/35/72 deg (12 % looking up) and relative azimuths P5-P95 of -33 to 36
 deg (2.8 % beyond +-60 deg, 1.0 % beyond +-90 deg). The default proposal therefore covers
 0.17-0.32 m (0.17 m = the 0.15 m standoff plus a 0.02 m minimum approach), 0-90 deg and
-+-90 deg. The README's "at most about 0.30-0.40 m" for the pre-pose distance overstates the
-range with this mount: 95 % of reachable pre-poses are within 0.25 m, 0.2 % beyond 0.30 m,
-none was found beyond 0.33 m, and no view at 0.35 or 0.40 m was reachable in the reach
-report (``python -m dpt.platform.reach``). "Mostly from above" holds (88 % look down).
++-90 deg. These figures are the source of the README section 9 sentence quoted above, which
+said "at most about 0.30-0.40 m" before the 2026-12-15 edit: 95 % of reachable pre-poses are
+within 0.25 m, 0.2 % beyond 0.30 m, none was found beyond 0.33 m, and no view at 0.35 or
+0.40 m was reachable in the reach report (``python -m dpt.platform.reach``); 88 % look down.
 """
 
 from __future__ import annotations

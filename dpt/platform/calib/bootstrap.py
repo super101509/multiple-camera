@@ -1,13 +1,18 @@
 """Bootstrap covariances of X, Y and Delta q, and the Gauss-Newton cross-check (README section 5).
 
-README section 5, "Covariances by bootstrap": "Views are resampled with replacement and the BA
-restarted, giving ``Sigma_X = 1/(n_boot - 1) sum_b (xi^(b) - xi_bar)(xi^(b) - xi_bar)^T`` with
-``xi^(b) = Log(X_hat^-1 X_hat^(b))``; ``Sigma_Y`` likewise. The stacked vector
+README section 5, "Covariances by bootstrap": views are resampled with replacement by robot
+pose (all views of one pose together; the static G views of the anchor board by corner) and
+the BA restarted, giving
+``Sigma_X = 1/(n_boot - 1) sum_b (xi^(b) - xi_bar)(xi^(b) - xi_bar)^T`` with
+``xi^(b) = Log(X_hat^-1 X_hat^(b))``, ``Sigma_Y`` likewise; the stacked vector
 ``[xi_X; xi_Y; Delta q]`` comes from the same resamples, so its joint covariance
-``Sigma_XYDelta``, X-Y cross block included, is stored in ``calib.json``. Cross-check:
-Gauss-Newton covariance scaled by the reduced chi^2; translation and rotation blocks are
-compared separately, and if either trace ratio leaves 0.5-2 the bootstrap covariance is scaled
-by the larger ratio." G0-lite uses ``n_boot = 200``, the full calibration ``n_boot >= 500``.
+``Sigma_XYDelta``, X-Y cross block included, is stored in ``calib.json``. Cross-check (README
+as edited by ADR-071): the Gauss-Newton covariance scaled by the reduced chi^2 is compared
+with the bootstrap per translation and rotation block; if either trace ratio
+``tr(Sigma_GN) / tr(Sigma_boot)`` leaves 0.5-2, the bootstrap covariance is multiplied by the
+larger ratio, but never by less than 1; then the Gauss-Newton floor and the small-sample factor
+below, both on by default. G0-lite uses ``n_boot = 200``, the full calibration
+``n_boot >= 500``.
 
 Resampling unit. A W view and a G view taken at one robot pose share that pose's joint (FK)
 error, so the unit is the pose with all its views. Pose units are resampled with replacement
@@ -19,14 +24,15 @@ static scene share part of their noise, so frames are not separate units). Each 
 restarts the BA from the full-data estimate (a warm start; the closed-form initialisation is
 not repeated).
 
-Cross-check direction (an interpretation, see :func:`gn_cross_check`): the ratio is
-``tr(Sigma_GN) / tr(Sigma_boot)`` per block, so "scaled by the larger ratio" brings the
-bootstrap up to the Gauss-Newton level in the worse block. When both ratios are below the band
-(the bootstrap is larger, as expected when FK error is present, which Gauss-Newton ignores)
-the literal rule would shrink the bootstrap; by default it is not shrunk (``allow_shrink``).
+Cross-check direction (:func:`gn_cross_check`): the ratio is ``tr(Sigma_GN) / tr(Sigma_boot)``
+per block, so "the larger ratio" brings the bootstrap up to the Gauss-Newton level in the worse
+block. When both ratios are below the band (the bootstrap is larger, as expected when FK error
+is present, which Gauss-Newton ignores) the former README rule would shrink the bootstrap; the
+README now says "never by less than 1" (ADR-071), and ``allow_shrink=True`` restores the former
+rule for comparison.
 
-Gauss-Newton floor and small-sample factor (additions, not in the README; on by default:
-``gn_floor``, ``small_sample``). Synthetic NEES study (scratch script, not a test; 20
+Gauss-Newton floor and small-sample factor (README section 5 since ADR-071; on by default:
+``gn_floor``, ``small_sample``). Synthetic NEES study behind them (scratch script, not a test; 20
 independent re-calibrations per row with new G and board placements, poses and noise;
 ``n_boot`` = 100; 60 % training poses, about 21 pose units per calibration; mean NEES of the
 6-D X and Y errors; the 95 % band for 20 chi2_6 draws is [4.58, 7.61]; all inputs est.):
@@ -51,9 +57,10 @@ estimated from about 21 units is itself noisy, which raises the mean NEES by abo
 reduced-chi-square Gauss-Newton covariance (pixel noise, many degrees of freedom) in every
 direction where the bootstrap is smaller (a Loewner maximum in the Gauss-Newton-whitened
 space); the excess of the bootstrap over it (FK error and anything else the pixel model
-misses) is multiplied by ``kappa = nu / (nu - 7)`` with ``nu`` the pose units of the
-less-sampled calibration minus one (est.). The same linear map is applied to the bootstrap
-samples, so percentile half-widths stay consistent with the final covariance.
+misses) is multiplied by ``kappa = nu / (nu - 7)``, capped at 4, with ``nu`` the pose units of
+the less-sampled calibration minus one (est.; README: ``(n_u - 1) / (n_u - 8)`` with
+``n_u = nu + 1``). The same linear map is applied to the bootstrap samples, so percentile
+half-widths stay consistent with the final covariance.
 """
 
 from __future__ import annotations
@@ -281,14 +288,17 @@ def bootstrap_ba(
 
 @dataclass(frozen=True)
 class CrossCheck:
-    """Gauss-Newton vs bootstrap comparison (README section 5).
+    """Gauss-Newton vs bootstrap comparison (README section 5, ADR-071).
 
     ``ratios[b] = tr(Sigma_GN[b]) / tr(Sigma_boot[b])`` for the blocks ``X.trans``,
     ``X.rot``, ``Y.trans``, ``Y.rot`` (and ``dq`` when fitted, reported only).
-    ``literal_scale`` is the README rule (the larger of the calibration's two ratios when
-    either leaves the band, else 1); ``scale`` is what was applied: the literal scale, but
-    never below 1 unless ``allow_shrink``. ``Sigma`` is the scaled bootstrap covariance in
-    the layout of :attr:`BootstrapResult.labels`.
+    ``literal_scale`` is the former README rule (the larger of the calibration's two ratios
+    when either leaves the band, else 1, so it may be below 1); ``scale`` is what was applied:
+    the literal scale, but never below 1 (the README rule since ADR-071) unless
+    ``allow_shrink``. ``Sigma`` is the final covariance in the layout of
+    :attr:`BootstrapResult.labels`: the scaled bootstrap, then, with ``gn_floor``, the floor
+    and the small-sample factor (``excess_scale``); ``transform`` maps the bootstrap
+    replicates onto it.
     """
 
     ratios: dict[str, float]
@@ -352,12 +362,13 @@ def gn_cross_check(
     max_excess_scale: float = 4.0,
 ) -> CrossCheck:
     """Compare the reduced-chi-square-scaled Gauss-Newton covariance with the bootstrap and
-    scale the bootstrap per calibration (X, Y) as README section 5 says; then, with
-    ``gn_floor``, raise it to the Gauss-Newton covariance in every direction where it is
-    smaller (:func:`loewner_floor`); with ``small_sample`` too, the excess of the bootstrap
-    over Gauss-Newton is multiplied by ``kappa = nu / (nu - 7)`` with ``nu`` the number of
-    pose units of the less-sampled calibration minus one (capped at ``max_excess_scale``).
-    See the module docstring."""
+    scale the bootstrap per calibration (X, Y) as README section 5 says (by the larger trace
+    ratio, never by less than 1 unless ``allow_shrink``); then, with ``gn_floor``, raise it to
+    the Gauss-Newton covariance in every direction where it is smaller (:func:`loewner_floor`);
+    with ``small_sample`` too, the excess of the bootstrap over Gauss-Newton is multiplied by
+    ``kappa = nu / (nu - 7)`` with ``nu`` the number of pose units of the less-sampled
+    calibration minus one (capped at ``max_excess_scale``). Both safeguards are in README
+    section 5 since ADR-071. See the module docstring."""
     gidx = {lab: i for i, lab in enumerate(gn_labels)}
 
     def tr_gn(labels: list[str]) -> float:
@@ -418,7 +429,9 @@ def gn_cross_check(
 
 
 def small_sample_factor(boot: BootstrapResult, p: int = 6, cap: float = 4.0) -> float:
-    """``nu / (nu - p - 1)`` with ``nu`` = (pose units of the less-sampled calibration) - 1.
+    """``nu / (nu - p - 1)`` with ``nu`` = (pose units of the less-sampled calibration) - 1,
+    capped at ``cap``; with the defaults, README section 5's ``(n_u - 1) / (n_u - 8)`` capped
+    at 4, ``n_u = nu + 1`` (ADR-071).
 
     The mean of ``e^T S^-1 e`` for a Wishart covariance estimate with ``nu`` degrees of freedom
     is ``p nu / (nu - p - 1)`` (Hotelling), so this factor makes the mean NEES of a 6-D block

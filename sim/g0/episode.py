@@ -5,7 +5,9 @@ scene of :mod:`sim.g0.world`:
 
 * robot errors drawn per episode: X and Y jointly, the tier-0 flange twist (FK residual)
   and the latency offset ``delta_0 ~ N(delta_hat, sigma_offset^2)``; latency jitter per
-  frame, ``delta = delta_0 + N(0, sigma_jitter^2)``;
+  frame, ``delta = delta_0 + N(0, sigma_jitter^2)`` (:func:`draw_robot_errors`; from the
+  prior model, or from the measured errors of :mod:`sim.g0.measured`, ADR-070 D12, with
+  X and Y resampled from the bootstrap replicates);
 * the G measurement ledger: the true centre plus Gaussian noise in the G optical frame
   (axial std ``sigma_z(D)``, lateral 2 px of mask-centroid noise), with the M1
   back-projected covariance ``Sigma_G = J_bp diag(s_u^2, s_v^2, s_z^2) J_bp^T`` (README M1);
@@ -561,17 +563,49 @@ class EpisodeBatch:
 # ------------------------------------------------------------------------------ generation
 
 
+def draw_robot_errors(
+    err: ErrorConfig, n: int, rng: np.random.Generator
+) -> tuple[F64, F64, F64, F64, F64]:
+    """Per-episode robot-side draws ``(xi_X, xi_Y, xi_E, delta_offset, s_G)``, ``(n, ...)``.
+
+    README section 9: "Robot errors are drawn per episode for X and Y jointly from the
+    measured bootstrap and for the FK residual net of X, Y and measurement noise (M0.5)",
+    plus the latency offset (the per-frame jitter is drawn in :func:`simulate_frames`).
+
+    * Prior model (``err.measured is None``; SPEC.md E1): ``[xi_X; xi_Y]`` Gaussian (or
+      Student-t, :func:`draw_vectors`) from ``err.Sigma_XY()``. The random calls are the
+      ones the simulator has always made, so prior-model streams are unchanged.
+    * Measured errors with bootstrap replicates (ADR-070 D12): one row per episode drawn
+      with replacement from the centred, ``sqrt(n / (n - 1))``-scaled replicates
+      (:meth:`sim.g0.measured.MeasuredErrors.resample_xy`), multiplied by ``err.scale``
+      and, for the Student-t variant, by ``sqrt((nu - 2) / g)``, ``g ~ chi2_nu``, one ``g``
+      per episode; the covariance is ``scale**2`` times the bootstrap covariance.
+    * Measured errors with a covariance: Gaussian (or Student-t) from it, as the prior.
+
+    The flange twist ``xi_E`` (Gaussian from ``err.Sigma_EE()``), the latency offset
+    (``err.offset_std``) and the depth-scale error (``err.scale * err.sigma_s``) are drawn
+    the same way in every case.
+    """
+    m = err.measured
+    if m is not None and m.xy_rows is not None:
+        xy = err.scale * m.resample_xy(n, rng)
+        xy = xy * _t_factor((n,), rng, err)[:, None]
+    else:
+        xy = draw_vectors(psd_factor(err.Sigma_XY()), n, rng, err)
+    xi_E = draw_vectors(psd_factor(err.Sigma_EE()), n, rng, err)
+    d_off = draw_vectors([[err.offset_std]], n, rng, err)[:, 0]
+    s_G = draw_vectors([[err.scale * err.sigma_s]], n, rng, err)[:, 0]
+    return xy[:, :6], xy[:, 6:], xi_E, d_off, s_G
+
+
 def draw_chain_errors(
     world: World, cfg: SimConfig, rng: np.random.Generator, X_hat: ArrayLike
 ) -> ChainErrors:
-    """Per-episode robot errors (README section 9): X and Y jointly, flange twist, offset."""
+    """Per-episode robot errors (README section 9): X and Y jointly, flange twist, offset
+    (:func:`draw_robot_errors`), and the poses a method knows and the true ones."""
     E = world.n_episodes
     err = cfg.errors
-    xy = draw_vectors(psd_factor(err.Sigma_XY()), E, rng, err)
-    xi_E = draw_vectors(psd_factor(err.Sigma_EE()), E, rng, err)
-    d_off = draw_vectors([[err.offset_std]], E, rng, err)[:, 0]
-    s_G = draw_vectors([[err.scale * err.sigma_s]], E, rng, err)[:, 0]
-    xi_X, xi_Y = xy[:, :6], xy[:, 6:]
+    xi_X, xi_Y, xi_E, d_off, s_G = draw_robot_errors(err, E, rng)
     X_hat_e = np.broadcast_to(np.asarray(X_hat, dtype=np.float64), (E, 4, 4)).copy()
     Y_true = world.T_G_B.copy()
     return ChainErrors(
